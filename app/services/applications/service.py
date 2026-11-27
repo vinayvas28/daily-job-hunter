@@ -97,8 +97,11 @@ class ApplicationPreparer:
                     if j.status not in (JobStatus.APPLIED,)]
         rows = []
         path = self._answers_path()
+        # (Naukri jobs never get here: APPLY answers them with the link. Belt and braces below.)
         answers_changed_at = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc) if path.exists() else None
         for request, job in session.execute(stmt).all():
+            if job.source == "naukri":
+                continue
             if job.status == JobStatus.APPLICATION_REQUESTED:
                 rows.append((request, job))
             elif job.status == JobStatus.IN_PROGRESS and answers_changed_at:

@@ -103,6 +103,37 @@ class DiscoveryService:
             report.boards.append(self._run_board(board, report, dry_run))
         return report
 
+    def ingest(self, label: str, platform: str, postings: list[JobPosting], report: DiscoveryReport,
+               dry_run: bool = False) -> BoardResult:
+        """Postings from somewhere other than a job board (Naukri alert emails): the same rules and
+        storage as discovery, but an alert lists only a few jobs, so nothing is ever closed because
+        it wasn't mentioned."""
+        result = BoardResult(label, platform, label)
+        now = self.now()
+        result.fetched = len(postings)
+        skipped: Counter[str] = Counter()
+        kept = []
+        for posting in postings:
+            ev = evaluate(posting, self.criteria, now)
+            if ev.keep:
+                kept.append((posting, ev))
+            else:
+                skipped[ev.reason] += 1
+        result.kept, result.skipped = len(kept), dict(skipped)
+        if dry_run:
+            return result
+        with session_scope(self.session_factory) as session:
+            for posting, ev in kept:
+                outcome, job = upsert_posting(session, posting, ev, now)
+                if outcome == NEW:
+                    result.new += 1
+                    report.new_job_ids.append(job.id)
+                elif outcome == UPDATED:
+                    result.updated += 1
+                elif outcome == DUPLICATE:
+                    result.duplicates += 1
+        return result
+
     def _run_board(self, board: Board, report: DiscoveryReport, dry_run: bool) -> BoardResult:
         result = BoardResult(board.company, board.platform, board.token)
         try:

@@ -149,3 +149,10 @@ schedule:
   replies_every_minutes: 15         # read your emailed commands, prepare, submit approved
   monitor_every_minutes: 60         # status monitoring + error recovery
   max_run_minutes: 120              # Task Scheduler stops a run that takes longer
+
+# Jobs from your Naukri job-alert emails (read from Gmail; Naukri.com is never visited or scraped).
+# Same rules and scoring as other jobs; you apply on Naukri yourself. Create alerts for your target
+# roles on Naukri so they arrive in this inbox.
+naukri_alerts:
+  enabled: true
+  lookback_days: 3        # each daily run reads alerts from the last N days (re-reading is harmless)

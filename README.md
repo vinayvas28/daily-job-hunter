@@ -75,6 +75,32 @@ To add a company: find its board token in its careers URL
 `jobs.ashbyhq.com/<token>`), add it to `config/companies.yaml`, then run
 `discover-jobs --company <token> --dry-run`.
 
+### Jobs from your Naukri job alerts
+
+Naukri has no public job feed, and its site doesn't allow automated access, so the assistant never
+visits or scrapes Naukri.com. It reads the **job-alert emails Naukri already sends you**. Each listed
+job goes through the same rules as any other (title, seniority, location, age, experience), gets a
+verified score, and can appear in the daily email, marked "From your Naukri alert".
+
+- **Applying stays with you, on Naukri,** because it needs your login. Replying `APPLY JOB-0xx` to a
+  Naukri job sends you its Naukri link.
+- **Only authenticated alerts count.** An email is used only if Gmail confirms it came from naukri.com,
+  so a fake "alert" can't add jobs.
+- **Links are cleaned.** The tracking parameters that identify you are removed.
+- **Only the alert's summary is known** (title, company, location, salary, experience range), so these
+  jobs are scored on less detail.
+- **A switch to the company's own board.** If the same role later appears on the company's own job
+  board, the job moves to that fuller version, which the assistant can prepare for you.
+
+Set up alerts for your target roles on Naukri (Naukri > Job alerts), sent to this Gmail address. Then:
+
+```powershell
+.venv\Scripts\python -m app.cli import-naukri-alerts --dry-run     # what the last 3 days of alerts contain
+.venv\Scripts\python -m app.cli import-naukri-alerts               # store matching jobs (run-daily does this at 09:00)
+```
+
+Switch it off with `naukri_alerts.enabled: false` in `config.yaml`.
+
 ## Job analysis (hybrid: Python scores, local AI describes)
 
 **Python decides every fact and the score.** It finds each requirement in the

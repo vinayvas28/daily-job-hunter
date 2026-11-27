@@ -58,6 +58,7 @@ class DigestJob:
     missing: list[str]
     concerns: list[str]
     link: str | None
+    via_naukri: bool = False      # from your Naukri alert: you apply on Naukri yourself
 
 
 @dataclass
@@ -117,6 +118,7 @@ def build_digest_job(job: Job, analysis: JobAnalysis, localtime) -> DigestJob:
         missing=by_status.get("MISSING", []),
         concerns=[c for c in (analysis.concerns or []) if not c.startswith("Missing required skill")],
         link=safe_url(job.apply_url) or safe_url(job.url),
+        via_naukri=job.source == "naukri",
     )
 
 

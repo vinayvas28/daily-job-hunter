@@ -66,7 +66,11 @@ def upsert_posting(session: Session, posting: JobPosting, ev: Evaluation, now: d
         return UPDATED, job
 
     job = session.scalars(select(Job).where(Job.dedup_key == key)).first()
-    if job is not None and not job.is_active:
+    upgrade = (job is not None and job.source == "naukri" and posting.source != "naukri"
+               and job.status in ("DISCOVERED", "SHORTLISTED", "EMAILED"))
+    if job is not None and (not job.is_active or upgrade):
+        # Closed here but open elsewhere, or first seen in a Naukri alert and now found on the company's
+        # own board (full details, and the assistant can prepare it): re-point the row at that posting.
         # The posting we tracked closed, but the same role is still open under
         # another posting: re-point the row at the live one.
         job.source, job.board_token, job.external_id, job.url = (

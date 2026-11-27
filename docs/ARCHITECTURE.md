@@ -89,6 +89,27 @@ clear signals (senior titles, other-country locations, stated experience > 3 yea
 **Why not mark closed on failure?** A board that fails to load says nothing
 about its jobs; deactivation only runs after a successful fetch.
 
+## Naukri job alerts (after Phase 8)
+
+```
+Gmail (from:naukri.com newer_than:Nd) -> trusted_alert (domain + DKIM/DMARC) -> parse_alert (HTML)
+  -> JobPosting(source="naukri") -> DiscoveryService.ingest -> evaluate() + upsert_posting()
+```
+
+- **Parsing** (`job_discovery/naukri_alerts.py`, stdlib `HTMLParser`): each job is the text after a
+  `naukri.com/jd/job-listings-...-<min>-to-<max>-years-<id>` link, up to its "Apply" link. The fields
+  are title, company, an optional rating (dropped), location, and salary. On internship cards the
+  duration and stipend appear instead; then the location comes from the link (known Indian place names
+  only). The posting date is the id's leading DDMMYY, used only if plausible.
+- **Privacy:** stored URLs are `https://www.naukri.com/job-listings-...` without the query string; the
+  `uid`/`xid` parameters identify the user.
+- **`ingest`** applies the same rules and storage as boards, but never deactivates by absence, because an
+  alert lists only a few jobs.
+- **Dedup:** an active ATS job is never overwritten by a Naukri duplicate. A Naukri job that later appears
+  on the company's ATS board, and hasn't entered the application pipeline, is re-pointed there.
+- **No automation on Naukri:** APPLY replies with the link (INFO_SENT) and queues nothing. The preparer
+  also skips `source == "naukri"` as a second safeguard.
+
 ## Job analysis (Phase 3): hybrid
 
 The first version asked the local model (qwen2.5:3b) to score jobs. On the

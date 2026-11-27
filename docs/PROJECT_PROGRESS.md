@@ -191,6 +191,16 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
       and recorded it (`record-manual-application`), so it stays APPLIED and is not resubmitted
 - [x] 656 tests passing
 
+## Naukri job-alert emails (2026-11-27)
+- [x] `import-naukri-alerts [--days N] [--dry-run]`, also a step of `run-daily`; parser built from the real alert
+      layouts in the user's inbox (5 variants, 40 jobs parsed; samples kept private in data/private)
+- [x] Only authenticated @naukri.com emails; tracking parameters stripped; same discovery rules and dedup;
+      never closed by absence; switches to the company's own board when found there
+- [x] APPLY on a Naukri job replies with the link (no automation on Naukri); daily email marks these jobs
+- [x] Live: last 3 days 0 alerts; last 90 days 23 alert emails, 44 jobs, 1 matching (the alerts are for older
+      searches); 666 tests passing
+- [ ] (!) User: create Naukri job alerts for the current target roles, sent to this Gmail address
+
 ## Known issues / notes
 - Discovery only sees companies listed in `config/companies.yaml`. Coverage grows by adding boards.
 - Title matching is deliberately lenient (e.g. "Forward Deployed Engineer, Industry Solutions"

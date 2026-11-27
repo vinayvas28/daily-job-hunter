@@ -102,6 +102,11 @@ class CommandExecutor:
         if not job.is_active:
             return self._result(command, job.id, CommandOutcome.REJECTED,
                                 f"{label}: the posting is no longer listed on the company's board.")
+        if job.source == "naukri":
+            return self._result(command, job.id, CommandOutcome.INFO_SENT,
+                                f"{label}: this job came from your Naukri alert. Naukri needs your login, so "
+                                "the assistant doesn't apply there: please apply on Naukri yourself.",
+                                info={"job": _job_info(job), "link": safe_url(job.url)})
         existing = self.session.scalars(select(ApplicationRequest).where(ApplicationRequest.job_id == job.id)).first()
         if job.status in ALREADY_IN_PIPELINE or (existing and existing.status == RequestStatus.REQUESTED):
             return self._result(command, job.id, CommandOutcome.DUPLICATE,

@@ -135,6 +135,11 @@ class GmailInbox:
                                                                  includeSpamTrash=False))
         return [m["id"] for m in resp.get("messages", [])][:limit]
 
+    def get_with_html(self, gmail_id: str) -> tuple[IncomingEmail, str]:
+        """The message plus its HTML part ("" if none): for Naukri job-alert emails."""
+        msg = self._call(self._service.users().messages().get(userId="me", id=gmail_id, format="full"))
+        return parse_gmail_message(msg), _find(msg.get("payload", {}), "text/html") or ""
+
     def get(self, gmail_id: str) -> IncomingEmail:
         return parse_gmail_message(self._call(self._service.users().messages().get(
             userId="me", id=gmail_id, format="full")))

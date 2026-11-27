@@ -94,6 +94,14 @@ class CommandsSection(BaseModel):
     llm_timeout_seconds: float = Field(default=300, gt=0, le=1800)
 
 
+class NaukriAlertsSection(BaseModel):
+    """Jobs from your own Naukri job-alert emails (Naukri.com itself is never visited)."""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = True
+    lookback_days: int = Field(default=3, ge=1, le=60)
+
+
 class DiscoverySection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     boards_file: str = "config/companies.yaml"
@@ -256,6 +264,7 @@ class AppConfig(BaseModel):
     applications: ApplicationsSection = ApplicationsSection()
     tracking: TrackingSection = TrackingSection()
     schedule: ScheduleSection = ScheduleSection()
+    naukri_alerts: NaukriAlertsSection = NaukriAlertsSection()
 
 
 def load_app_config(path: Path) -> AppConfig:

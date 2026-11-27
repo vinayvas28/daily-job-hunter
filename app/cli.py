@@ -900,6 +900,57 @@ def _run_steps(ctx: click.Context, steps: list[tuple[str, object, dict]]) -> Non
         raise click.ClickException("Failed step(s): " + ", ".join(failed))
 
 
+@cli.command("import-naukri-alerts")
+@click.option("--days", type=click.IntRange(1, 365), default=None, help="Read alerts from the last N days.")
+@click.option("--dry-run", is_flag=True, help="Parse and evaluate, but save nothing.")
+@click.pass_obj
+def import_naukri_alerts(obj: Context, days: int | None, dry_run: bool) -> None:
+    """Add jobs from your Naukri job-alert emails (read-only; Naukri.com is never visited)."""
+    from app.services.commands import GmailInbox
+    from app.services.email import GmailClient, GmailError
+    from app.services.job_discovery import DiscoveryService, criteria_from_profile
+    from app.services.job_discovery.naukri_alerts import NaukriAlertImporter
+    from app.services.job_discovery.service import DiscoveryReport
+
+    s = obj.settings
+    cfg = s.app_config.naukri_alerts
+    if not cfg.enabled and not days:
+        click.echo("Naukri alerts are switched off (naukri_alerts.enabled in config.yaml).")
+        return
+    with session_scope(obj.session_factory) as session:
+        profile = get_profile(session)
+        if profile is None:
+            raise click.ClickException("No profile in the database. Run: python -m app.cli import-profile")
+        criteria = criteria_from_profile(profile, s.app_config.discovery)
+    g = s.app_config.gmail
+    try:
+        client = GmailClient.connect(s.project_root / g.client_secret_path, g.scopes, _token_store(s), g.send_retries)
+    except GmailError as exc:
+        raise click.ClickException(str(exc)) from exc
+    task = "import_naukri_alerts_dry_run" if dry_run else "import_naukri_alerts"
+    with record_execution(obj.session_factory, task) as run:
+        discovery = DiscoveryService(obj.session_factory, None, criteria)
+        report = DiscoveryReport(dry_run=dry_run)
+        try:
+            out = NaukriAlertImporter(GmailInbox(client.service), discovery, days or cfg.lookback_days).run(report, dry_run)
+        except GmailError as exc:
+            raise click.ClickException(str(exc)) from exc
+        r = out.result
+        run.details = {"emails": out.emails, "untrusted": out.untrusted, "postings": out.postings,
+                       "kept": r.kept, "new": r.new, "updated": r.updated, "duplicates": r.duplicates,
+                       "skipped": r.skipped}
+        run.message = f"{out.emails} alert email(s), {out.postings} jobs, {r.kept} matching, {r.new} new"
+    click.echo(f"Naukri alert emails read: {out.emails} (last {days or cfg.lookback_days} days); jobs listed: {out.postings}")
+    click.echo(f"Matching your preferences: {r.kept}  (new {r.new}, updated {r.updated}, already known {r.duplicates})"
+               + ("  [dry run: nothing saved]" if dry_run else ""))
+    if r.skipped:
+        click.echo("Skipped: " + ", ".join(f"{k}={v}" for k, v in r.skipped.items()))
+    for u in out.untrusted:
+        click.secho(f"Ignored (not provably from Naukri): {u}", fg="yellow")
+    if not out.emails:
+        click.echo("No Naukri alerts found. Create job alerts for your target roles on Naukri so they reach this inbox.")
+
+
 @cli.command("schedule-tasks")
 @click.option("--install", "action", flag_value="install", help="Create/update the three scheduled tasks.")
 @click.option("--uninstall", "action", flag_value="uninstall", help="Remove them.")
@@ -947,6 +998,8 @@ def run_daily(ctx: click.Context, dry_run: bool) -> None:
     use_llm = ctx.obj.settings.app_config.schedule.daily_use_llm
     _run_steps(ctx, [
         ("Discover jobs", discover_jobs, {"tokens": (), "dry_run": dry_run}),
+        *([("Jobs from your Naukri alerts", import_naukri_alerts, {"days": None, "dry_run": dry_run})]
+          if ctx.obj.settings.app_config.naukri_alerts.enabled else []),
         ("Analyse jobs", analyse_jobs, {"jobs": (), "limit": None, "force": False, "no_llm": not use_llm,
                                         "dry_run": dry_run}),
         ("Send the daily email", send_daily_digest, {"dry_run": dry_run}),

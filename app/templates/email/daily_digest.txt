@@ -29,7 +29,8 @@ Salary: {{ job.salary }}
 {% endif %}
 {% for c in job.concerns %}Note: {{ c }}
 {% endfor %}
-{% if job.link %}Apply: {{ job.link }}
+{% if job.via_naukri %}From your Naukri alert (only its summary is known): apply on Naukri yourself.
+{% endif %}{% if job.link %}Apply: {{ job.link }}
 {% endif %}
 
 {% endfor %}
