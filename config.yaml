@@ -1,0 +1,10 @@
+# Application settings: non-secret and non-personal, so safe to commit.
+# Personal data lives in data/private/profile.yaml; secrets live in .env.
+
+app:
+  name: Daily Job Hunter
+  timezone: Asia/Kolkata       # all user-facing times; the database stores UTC
+
+shortlist:
+  daily_size: 3                # max jobs per daily email; fewer are sent if fewer qualify
+  daily_run_time: "09:00"      # local time in app.timezone (used by Task Scheduler setup)

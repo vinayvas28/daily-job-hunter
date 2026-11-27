@@ -1,0 +1,78 @@
+"""Execution history for scheduled and manual tasks."""
+from __future__ import annotations
+
+import logging
+import traceback
+from contextlib import contextmanager
+from datetime import datetime
+from typing import Any, Iterator
+
+from sqlalchemy import JSON, DateTime, String, Text
+from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
+
+from app.db import Base, session_scope, utcnow
+from app.logging_setup import redact
+
+logger = logging.getLogger(__name__)
+
+
+class ExecutionStatus:
+    RUNNING = "RUNNING"
+    SUCCESS = "SUCCESS"
+    FAILED = "FAILED"
+
+
+class ExecutionLog(Base):
+    __tablename__ = "execution_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_name: Mapped[str] = mapped_column(String(100), index=True)
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    message: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class TaskRun:
+    """Handle passed to the body of ``record_execution`` to attach results."""
+
+    def __init__(self) -> None:
+        self.message: str | None = None
+        self.details: dict[str, Any] = {}
+
+
+@contextmanager
+def record_execution(factory: sessionmaker[Session], task_name: str) -> Iterator[TaskRun]:
+    """Record a task's start, outcome and error in ``execution_logs``.
+
+    The RUNNING row is committed first, so a crashed process leaves visible
+    evidence. Exceptions are recorded (redacted) and then re-raised, never
+    swallowed.
+    """
+    with session_scope(factory) as session:
+        entry = ExecutionLog(task_name=task_name, status=ExecutionStatus.RUNNING)
+        session.add(entry)
+        session.flush()
+        entry_id = entry.id
+
+    run = TaskRun()
+    try:
+        yield run
+    except BaseException as exc:
+        with session_scope(factory) as session:
+            entry = session.get(ExecutionLog, entry_id)
+            entry.status = ExecutionStatus.FAILED
+            entry.finished_at = utcnow()
+            entry.message = redact(f"{type(exc).__name__}: {exc}")[:2000]
+            entry.details = {**run.details, "traceback": redact(traceback.format_exc())[-8000:]}
+        logger.exception("Task %s failed", task_name)
+        raise
+    else:
+        with session_scope(factory) as session:
+            entry = session.get(ExecutionLog, entry_id)
+            entry.status = ExecutionStatus.SUCCESS
+            entry.finished_at = utcnow()
+            entry.message = run.message
+            entry.details = run.details
+        logger.info("Task %s succeeded", task_name)

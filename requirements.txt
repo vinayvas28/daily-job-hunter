@@ -1,0 +1,13 @@
+# Runtime dependencies (Phase 1). Later phases append here as each module needs them.
+# Versions are pinned for reproducible installs; upgrade deliberately, then re-run tests.
+
+Flask==3.1.3            # Web framework for the dashboard
+Flask-WTF==1.3.0        # CSRF protection for dashboard forms
+SQLAlchemy==2.1.9       # ORM / database access (usable without Flask for scheduled jobs)
+alembic==1.20.1         # Versioned database schema migrations
+pydantic==2.14.4        # Validation of profile + config files
+email-validator==2.4.0  # Email address validation used by pydantic's EmailStr
+python-dotenv==1.2.4    # Loads secrets from .env into environment variables
+PyYAML==6.0.4           # Reads config.yaml and the candidate profile
+waitress==3.0.2         # Production-grade WSGI server that works on Windows
+tzdata==2026.6          # IANA time-zone data (Windows lacks it; needed for Asia/Kolkata)

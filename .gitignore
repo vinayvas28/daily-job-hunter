@@ -1,0 +1,51 @@
+# ---------------------------------------------------------------
+# SECURITY: personal data, secrets and credentials never go to Git
+# ---------------------------------------------------------------
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Private data: resume, profile, database, OAuth tokens
+data/private/*
+!data/private/.gitkeep
+
+# Any stray credential/token/database files anywhere in the tree
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+credentials*.json
+client_secret*.json
+token*.json
+*.pem
+*.key
+
+# Resumes outside the private directory (belt and braces)
+*.pdf
+*.docx
+
+# Logs and screenshots (may contain personal data)
+logs/*
+!logs/.gitkeep
+screenshots/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

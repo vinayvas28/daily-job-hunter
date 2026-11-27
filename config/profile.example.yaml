@@ -1,0 +1,61 @@
+# Candidate profile template. FICTIONAL example data.
+# Copy to data/private/profile.yaml (gitignored), edit, then run:
+#   .venv\Scripts\python -m app.cli import-profile
+#
+# Rules:
+#  * Only include facts that are on your resume. The AI analysis and form
+#    filling use this file, and nothing here should overstate your experience.
+#  * Unknown keys are rejected, which catches typos.
+
+schema_version: 1
+
+personal:
+  full_name: Jane Example
+  headline: Support Engineer
+  location: Pune, India
+  email: jane@example.com        # optional
+  phone: "+91 90000 00000"       # optional; quote it
+  linkedin_url:                  # optional
+  github_url:                    # optional
+  summary: >
+    Short professional summary taken from your resume.
+
+resume_path: data/private/resume.pdf
+total_experience_years: 1.5
+
+skills:                          # category -> list of skills
+  Programming: [Python, SQL]
+  Tools: [Git, Docker]
+
+education:
+  - degree: B.Tech
+    field_of_study: Computer Science
+    institution: Example Institute of Technology
+    start_year: 2020
+    end_year: 2024
+
+experience:                      # dates: YYYY-MM-DD; omit end_date for a current role
+  - company: Example Corp
+    title: Support Engineer
+    location: Pune, India
+    start_date: 2024-07-01
+    end_date:
+    highlights:
+      - Resolved production incidents using log analysis.
+
+projects:
+  - name: Example Project
+    description: What it does and your role.
+    technologies: [Python, Flask]
+
+preferences:
+  primary_roles: [Technical Support Engineer]
+  secondary_roles: []
+  locations: [Pune, Bengaluru]
+  remote_allowed: true
+  remote_eligibility_country: India
+  min_experience_years: 0
+  max_experience_years: 2
+  hard_max_experience_years: 3   # jobs asking up to this are still considered
+  seniority_levels: [entry, associate, junior]   # allowed: intern, entry, associate, junior, mid
+  excluded_title_keywords: [Senior, Lead, Principal]

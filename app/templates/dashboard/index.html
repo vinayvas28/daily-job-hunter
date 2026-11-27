@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Overview · {{ app_name }}{% endblock %}
+{% block content %}
+<h1 class="h3 mb-4">Overview</h1>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-body-secondary small">Candidate profile</div>
+        {% if profile %}
+          <div class="fs-5 fw-semibold">Loaded</div>
+          <div class="small">{{ profile.skills|length }} skills · {{ profile.preferences.target_roles|length if profile.preferences else 0 }} target roles</div>
+        {% else %}
+          <div class="fs-5 fw-semibold text-danger">Not imported</div>
+          <div class="small">Run <code>python -m app.cli import-profile</code></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-body-secondary small">Resume</div>
+        {% if resume_present %}
+          <div class="fs-5 fw-semibold text-success">Found</div>
+        {% else %}
+          <div class="fs-5 fw-semibold text-danger">Missing</div>
+          <div class="small">Place your PDF at the <code>resume_path</code> in your profile.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-body-secondary small">Discovered jobs</div>
+        <div class="fs-5 fw-semibold text-body-secondary">Phase 2</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2 class="h5">Recent runs</h2>
+<div class="card">
+  {% if recent_runs %}
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 align-middle">
+      <thead><tr><th>Task</th><th>Status</th><th>Started (UTC)</th><th>Message</th></tr></thead>
+      <tbody>
+      {% for run in recent_runs %}
+        <tr>
+          <td><code>{{ run.task_name }}</code></td>
+          <td><span class="badge text-bg-{{ {'SUCCESS': 'success', 'FAILED': 'danger'}.get(run.status, 'secondary') }}">{{ run.status }}</span></td>
+          <td class="text-nowrap">{{ run.started_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td class="small">{{ run.message or '' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="card-body text-body-secondary">No runs recorded yet.</div>
+  {% endif %}
+</div>
+{% endblock %}
