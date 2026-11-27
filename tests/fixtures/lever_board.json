@@ -1,0 +1,29 @@
+[
+  {
+    "_comment": "FICTIONAL development fixture in the real Lever response shape. Not real jobs.",
+    "id": "aaaa-1111",
+    "text": "Application Support Engineer",
+    "hostedUrl": "https://jobs.lever.co/exampleco/aaaa-1111",
+    "applyUrl": "https://jobs.lever.co/exampleco/aaaa-1111/apply",
+    "categories": {"commitment": "Full-time", "department": "Engineering", "team": "Support", "location": "Gurgaon", "allLocations": ["Gurgaon"]},
+    "country": "IN",
+    "workplaceType": "hybrid",
+    "createdAt": 1795590000000,
+    "descriptionPlain": "Keep our platform healthy.",
+    "lists": [{"text": "Requirements", "content": "<li>1-3 years of experience with production support</li><li>Log analysis</li>"}],
+    "additionalPlain": "We are an equal opportunity employer.",
+    "salaryRange": {"currency": "INR", "interval": "per-year-salary", "min": 600000, "max": 900000}
+  },
+  {
+    "id": "bbbb-2222",
+    "text": "Product Support Specialist",
+    "hostedUrl": "https://jobs.lever.co/exampleco/bbbb-2222",
+    "applyUrl": "https://jobs.lever.co/exampleco/bbbb-2222/apply",
+    "categories": {"commitment": "Full-time", "location": "Remote", "allLocations": ["Remote"]},
+    "country": null,
+    "workplaceType": "remote",
+    "createdAt": 1795676400000,
+    "descriptionPlain": "Answer product questions.",
+    "lists": []
+  }
+]

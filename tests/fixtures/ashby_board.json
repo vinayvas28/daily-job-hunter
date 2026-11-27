@@ -1,0 +1,43 @@
+{
+  "_comment": "FICTIONAL development fixture in the real Ashby response shape. Not real jobs.",
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "c0ffee-01",
+      "title": "Associate Technical Consultant",
+      "department": "Professional Services",
+      "employmentType": "FullTime",
+      "location": "Pune",
+      "secondaryLocations": [{"location": "Bengaluru"}],
+      "publishedAt": "2026-11-24T10:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": false,
+      "workplaceType": "Hybrid",
+      "address": {"postalAddress": {"addressLocality": "Pune", "addressCountry": "India"}},
+      "jobUrl": "https://jobs.ashbyhq.com/exampleco/c0ffee-01",
+      "applyUrl": "https://jobs.ashbyhq.com/exampleco/c0ffee-01/application",
+      "descriptionPlain": "Configure our product for customers. Experience: 0-2 years.",
+      "compensation": {"compensationTierSummary": "₹8L – ₹12L", "scrapeableCompensationSalarySummary": null}
+    },
+    {
+      "id": "c0ffee-02",
+      "title": "Technical Support Engineer",
+      "location": "Bengaluru",
+      "publishedAt": "2026-11-24T10:00:00.000+00:00",
+      "isListed": false,
+      "jobUrl": "https://jobs.ashbyhq.com/exampleco/c0ffee-02",
+      "descriptionPlain": "Hidden posting."
+    },
+    {
+      "id": "c0ffee-03",
+      "title": "GRC Analyst",
+      "location": "Remote - US",
+      "publishedAt": "2026-11-24T10:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": true,
+      "address": {"postalAddress": {"addressCountry": "United States"}},
+      "jobUrl": "https://jobs.ashbyhq.com/exampleco/c0ffee-03",
+      "descriptionPlain": "US only."
+    }
+  ]
+}

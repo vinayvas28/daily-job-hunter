@@ -8,3 +8,39 @@ app:
 shortlist:
   daily_size: 3                # max jobs per daily email; fewer are sent if fewer qualify
   daily_run_time: "09:00"      # local time in app.timezone (used by Task Scheduler setup)
+
+discovery:
+  boards_file: config/companies.yaml
+  # Ignore postings older than this (when the date is known). Boards list only
+  # open roles, so older postings are often still hiring; recency is used for
+  # *ranking* at shortlist time rather than as a hard cut-off.
+  max_posting_age_days: 90
+  max_title_level: 2           # "Engineer II" passes, "Engineer III" / "- 3" is treated as too senior
+  request_timeout_seconds: 20
+  request_delay_seconds: 0.5   # pause between boards, to be polite to the APIs
+  max_retries: 2
+
+  # Extra titles that count as a match for a target role (role names come from
+  # your profile). Matching ignores word order, punctuation and level words
+  # such as Junior/Associate/I/II, so "Associate Technical Consultant" already
+  # matches "Technical Consultant". Lenient by design: Claude scores relevance
+  # in Phase 3.
+  role_aliases:
+    Customer Success Engineer: [Technical Customer Success, Customer Success Associate]
+    Technical Support Engineer:
+      - Support Engineer
+      - Customer Support Engineer
+      - Technical Support Specialist
+      - Technical Support Analyst
+    Application Support Engineer:
+      - Application Support Analyst
+      - Production Support Engineer
+      - Application Support Specialist
+    Implementation Engineer: [Implementation Consultant, Implementation Specialist, Implementation Analyst]
+    Solutions Engineer: [Solution Engineer, Solutions Consultant, Technical Solutions Engineer]
+    Product Support Engineer: [Product Support Specialist, Product Support Analyst]
+    Associate Technical Consultant: [Associate Consultant]
+    IT Business Analyst: [Business Analyst, Business Systems Analyst]
+    Junior Cybersecurity Analyst: [Security Analyst, Information Security Analyst, SOC Analyst]
+    IT Risk Analyst: [Technology Risk Analyst, Third Party Risk Analyst]
+    GRC Analyst: [Governance Risk Compliance Analyst, Compliance Analyst, Security Compliance Analyst]

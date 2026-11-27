@@ -1,0 +1,73 @@
+{
+  "_comment": "FICTIONAL development fixture in the real Greenhouse response shape. Not real jobs.",
+  "jobs": [
+    {
+      "id": 1001,
+      "title": "Technical Support Engineer",
+      "absolute_url": "https://www.example-co.test/careers/job/?gh_jid=1001&gh_src=abc&utm_source=x",
+      "location": {"name": "Bengaluru"},
+      "offices": [{"id": 1, "name": "Bengaluru", "location": "Bengaluru, Karnataka, India"}],
+      "departments": [{"id": 5, "name": "Support"}],
+      "first_published": "2026-11-20T09:00:00-05:00",
+      "updated_at": "2026-11-25T09:00:00-05:00",
+      "content": "&lt;h2&gt;About the role&lt;/h2&gt;&lt;p&gt;Help customers &amp;amp; partners.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;2+ years of experience in technical support&lt;/li&gt;&lt;li&gt;SQL&lt;/li&gt;&lt;/ul&gt;&lt;script&gt;alert(1)&lt;/script&gt;"
+    },
+    {
+      "id": 1002,
+      "title": "Senior Support Engineer",
+      "absolute_url": "https://www.example-co.test/careers/job/?gh_jid=1002",
+      "location": {"name": "Bengaluru, India"},
+      "offices": [],
+      "first_published": "2026-11-21T09:00:00Z",
+      "content": "&lt;p&gt;Lead escalations.&lt;/p&gt;"
+    },
+    {
+      "id": 1003,
+      "title": "Account Executive",
+      "absolute_url": "https://www.example-co.test/careers/job/?gh_jid=1003",
+      "location": {"name": "Gurugram, India"},
+      "first_published": "2026-11-21T09:00:00Z",
+      "content": ""
+    },
+    {
+      "id": 1004,
+      "title": "Solutions Engineer",
+      "absolute_url": "https://www.example-co.test/careers/job/?gh_jid=1004",
+      "location": {"name": "New York City"},
+      "offices": [{"id": 2, "name": "New York", "location": "New York, NY, United States"}],
+      "first_published": "2026-11-21T09:00:00Z",
+      "content": ""
+    },
+    {
+      "id": 1005,
+      "title": "Customer Success Engineer",
+      "absolute_url": "https://www.example-co.test/careers/job/?gh_jid=1005",
+      "location": {"name": "Remote - India"},
+      "first_published": "2026-11-22T09:00:00Z",
+      "content": "&lt;p&gt;You have 5+ years of experience in customer success.&lt;/p&gt;"
+    },
+    {
+      "id": 1006,
+      "title": "Technical Support Engineer",
+      "absolute_url": "https://www.example-co.test/careers/job/?gh_jid=1006",
+      "location": {"name": "Hyderabad, India"},
+      "first_published": "2026-11-20T09:00:00Z",
+      "content": "&lt;p&gt;Same role, another city.&lt;/p&gt;"
+    },
+    {
+      "id": 1007,
+      "absolute_url": "https://www.example-co.test/careers/job/?gh_jid=1007",
+      "location": {"name": "Pune"},
+      "content": "malformed: no title"
+    },
+    {
+      "id": 1008,
+      "title": "Implementation Consultant",
+      "absolute_url": "https://www.example-co.test/careers/job/?gh_jid=1008",
+      "location": {"name": "Pune, India"},
+      "first_published": "2026-09-01T09:00:00Z",
+      "content": ""
+    }
+  ],
+  "meta": {"total": 8}
+}

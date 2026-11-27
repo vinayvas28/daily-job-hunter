@@ -63,6 +63,32 @@ tests/                 pytest suite
 | SQLite `foreign_keys=ON`, `busy_timeout` | SQLite doesn't enforce FKs by default, and the scheduler and dashboard may overlap. |
 | Times stored in UTC | Displayed in `Asia/Kolkata` (config.yaml) to avoid DST and offset bugs. |
 
+## Job discovery (Phase 2)
+
+```
+companies.yaml ─► sources/{greenhouse,lever,ashby}.py ─► JobPosting ─► evaluation.evaluate() ─► repository ─► jobs
+                  (one HttpClient: timeouts, retries)    (one shape)   title → seniority →     dedup +
+                                                                       location → age → exp    upsert
+```
+
+| File | Responsibility |
+|---|---|
+| `http.py` | All network rules in one place; `SourceError` / `BoardNotFound` |
+| `sources/*.py` | Translate one platform's JSON into `JobPosting`; malformed jobs are counted, not fatal |
+| `matching.py` | Token-set title matching; level words stripped from roles, kept in aliases |
+| `location.py` | "Does it name a place other than India?" rather than a country denylist |
+| `experience.py` | Years-of-experience extraction; smallest stated minimum wins (lenient) |
+| `evaluation.py` | Pure rule chain, records the first failing rule as the skip reason |
+| `dedup.py` / `repository.py` | Canonical URL, company+title key, upsert, closed-posting detection |
+| `service.py` | Runs boards in sequence, isolates per-board failures, builds the report |
+
+**Why lenient?** Wrongly dropping a good job is worse than keeping a weak one,
+because Phase 3 Claude scoring filters for relevance. So hard exclusions are reserved for
+clear signals (senior titles, other-country locations, stated experience > 3 years).
+
+**Why not mark closed on failure?** A board that fails to load says nothing
+about its jobs; deactivation only runs after a successful fetch.
+
 ## Data model (Phase 1)
 
 ```

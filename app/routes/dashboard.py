@@ -4,10 +4,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from flask import Blueprint, current_app, render_template
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.db import session_scope
-from app.models import ExecutionLog
+from app.models import ExecutionLog, Job
 from app.routes.auth import login_required
 from app.services.profile import get_profile
 
@@ -35,8 +35,10 @@ def index():
         recent_runs = db.scalars(
             select(ExecutionLog).order_by(ExecutionLog.started_at.desc()).limit(10)
         ).all()
+        active_jobs = db.scalar(select(func.count()).select_from(Job).where(Job.is_active.is_(True)))
         return render_template(
             "dashboard/index.html",
+            active_jobs=active_jobs,
             profile=profile,
             resume_present=_resume_present(profile.resume_path if profile else None),
             recent_runs=recent_runs,

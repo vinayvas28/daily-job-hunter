@@ -11,3 +11,4 @@ python-dotenv==1.2.4    # Loads secrets from .env into environment variables
 PyYAML==6.0.4           # Reads config.yaml and the candidate profile
 waitress==3.0.2         # Production-grade WSGI server that works on Windows
 tzdata==2026.6          # IANA time-zone data (Windows lacks it; needed for Asia/Kolkata)
+httpx==0.29.0           # HTTP client for job-board APIs (timeouts, MockTransport for tests)

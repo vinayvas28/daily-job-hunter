@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Jobs · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 mb-0">Discovered jobs <span class="text-body-secondary fs-6">{{ total }}</span></h1>
+  <div class="btn-group btn-group-sm" role="group" aria-label="Filter">
+    <a class="btn btn-outline-secondary {{ 'active' if not priority }}" href="{{ url_for('jobs.index', inactive='1' if show_inactive else None) }}">All roles</a>
+    <a class="btn btn-outline-secondary {{ 'active' if priority == 'primary' }}" href="{{ url_for('jobs.index', priority='primary', inactive='1' if show_inactive else None) }}">Primary</a>
+    <a class="btn btn-outline-secondary {{ 'active' if priority == 'secondary' }}" href="{{ url_for('jobs.index', priority='secondary', inactive='1' if show_inactive else None) }}">Secondary</a>
+    <a class="btn btn-outline-secondary {{ 'active' if show_inactive }}" href="{{ url_for('jobs.index', priority=priority, inactive=None if show_inactive else '1') }}">Include closed</a>
+  </div>
+</div>
+
+{% if not jobs %}
+  <div class="alert alert-info">No jobs yet. Run <code>.venv\Scripts\python -m app.cli discover-jobs</code>.</div>
+{% else %}
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover table-sm mb-0 align-middle">
+      <thead>
+        <tr><th>ID</th><th>Role</th><th>Company</th><th>Location</th><th>Experience</th><th>Posted</th></tr>
+      </thead>
+      <tbody>
+      {% for job in jobs %}
+        <tr class="{{ 'text-body-secondary' if not job.is_active }}">
+          <td class="text-nowrap"><a href="{{ url_for('jobs.detail', job_id=job.id) }}">{{ job.public_id }}</a></td>
+          <td>
+            {{ job.title }}
+            <div class="small text-body-secondary">matched: {{ job.matched_role }}{% if job.role_priority == 'secondary' %} (secondary){% endif %}</div>
+          </td>
+          <td>{{ job.company }}</td>
+          <td class="small">
+            {{ job.location|truncate(60) }}
+            {% if job.location_category == 'remote_unspecified' %}<span class="badge text-bg-warning">remote: region?</span>{% endif %}
+          </td>
+          <td class="small text-nowrap">
+            {% if job.experience_min_years is not none %}{{ '%g'|format(job.experience_min_years) }}{% if job.experience_max_years %}–{{ '%g'|format(job.experience_max_years) }}{% else %}+{% endif %} yrs{% else %}<span class="text-body-secondary">not stated</span>{% endif %}
+          </td>
+          <td class="small text-nowrap">{{ job.posted_at|localtime('%d %b %Y') }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% if total > page_size %}
+<nav class="mt-3" aria-label="Pages">
+  <ul class="pagination pagination-sm">
+    {% if page > 1 %}<li class="page-item"><a class="page-link" href="{{ url_for('jobs.index', page=page-1, priority=priority, inactive='1' if show_inactive else None) }}">Previous</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">Page {{ page }} of {{ ((total - 1) // page_size) + 1 }}</span></li>
+    {% if page * page_size < total %}<li class="page-item"><a class="page-link" href="{{ url_for('jobs.index', page=page+1, priority=priority, inactive='1' if show_inactive else None) }}">Next</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

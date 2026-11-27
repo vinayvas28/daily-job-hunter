@@ -1,0 +1,77 @@
+# Company job boards to search. Only public, documented job-board APIs are used:
+#   greenhouse: https://boards-api.greenhouse.io/v1/boards/<token>/jobs
+#   lever:      https://api.lever.co/v0/postings/<token>
+#   ashby:      https://api.ashbyhq.com/posting-api/job-board/<token>
+#
+# Every board below was checked on 2026-11-27 and had at least one India-located
+# opening. To add a company, find its board token in its careers-page URL
+# (e.g. job-boards.greenhouse.io/<token>, jobs.lever.co/<token>,
+# jobs.ashbyhq.com/<token>), add an entry and run:
+#   .venv\Scripts\python -m app.cli discover-jobs --company <token> --dry-run
+# Set enabled: false to pause a board without deleting it.
+
+boards:
+  # ---- Greenhouse
+  - {company: Airbnb,        platform: greenhouse, token: airbnb}
+  - {company: Celigo,        platform: greenhouse, token: celigo}
+  - {company: Celonis,       platform: greenhouse, token: celonis}
+  - {company: ChargePoint,   platform: greenhouse, token: chargepoint}
+  - {company: Coinbase,      platform: greenhouse, token: coinbase}
+  - {company: Commvault,     platform: greenhouse, token: commvault}
+  - {company: Contentstack,  platform: greenhouse, token: contentstack}
+  - {company: Databricks,    platform: greenhouse, token: databricks}
+  - {company: Datadog,       platform: greenhouse, token: datadog}
+  - {company: Druva,         platform: greenhouse, token: druva}
+  - {company: Elastic,       platform: greenhouse, token: elastic}
+  - {company: Figma,         platform: greenhouse, token: figma}
+  - {company: Fivetran,      platform: greenhouse, token: fivetran}
+  - {company: GitLab,        platform: greenhouse, token: gitlab}
+  - {company: Glance,        platform: greenhouse, token: glance}
+  - {company: Grafana Labs,  platform: greenhouse, token: grafanalabs}
+  - {company: Groww,         platform: greenhouse, token: groww}
+  - {company: HackerRank,    platform: greenhouse, token: hackerrank}
+  - {company: HighRadius,    platform: greenhouse, token: highradius}
+  - {company: InMobi,        platform: greenhouse, token: inmobi}
+  - {company: Mixpanel,      platform: greenhouse, token: mixpanel}
+  - {company: MongoDB,       platform: greenhouse, token: mongodb}
+  - {company: New Relic,     platform: greenhouse, token: newrelic}
+  - {company: Observe.AI,    platform: greenhouse, token: observeai}
+  - {company: Okta,          platform: greenhouse, token: okta}
+  - {company: Pure Storage,  platform: greenhouse, token: purestorage}
+  - {company: Rubrik,        platform: greenhouse, token: rubrik}
+  - {company: Samsara,       platform: greenhouse, token: samsara}
+  - {company: Simpplr,       platform: greenhouse, token: simpplr}
+  - {company: Starburst,     platform: greenhouse, token: starburst}
+  - {company: Stripe,        platform: greenhouse, token: stripe}
+  - {company: Sumo Logic,    platform: greenhouse, token: sumologic}
+  - {company: Toast,         platform: greenhouse, token: toast}
+  - {company: Turing,        platform: greenhouse, token: turing}
+  - {company: Twilio,        platform: greenhouse, token: twilio}
+  - {company: YugabyteDB,    platform: greenhouse, token: yugabyte}
+  - {company: Zenoti,        platform: greenhouse, token: zenoti}
+  - {company: ZoomInfo,      platform: greenhouse, token: zoominfo}
+  - {company: Zscaler,       platform: greenhouse, token: zscaler}
+
+  # ---- Lever
+  - {company: CRED,          platform: lever, token: cred}
+  - {company: Hevo Data,     platform: lever, token: hevodata}
+  - {company: Meesho,        platform: lever, token: meesho}
+  - {company: Mindtickle,    platform: lever, token: mindtickle}
+  - {company: Paytm,         platform: lever, token: paytm}
+  - {company: Zeta,          platform: lever, token: zeta}
+
+  # ---- Ashby
+  - {company: Amplitude,     platform: ashby, token: amplitude}
+  - {company: Atlan,         platform: ashby, token: atlan}
+  - {company: Bureau,        platform: ashby, token: bureau}
+  - {company: ClickHouse,    platform: ashby, token: clickhouse}
+  - {company: Composio,      platform: ashby, token: composio}
+  - {company: Gainsight,     platform: ashby, token: gainsight}
+  - {company: Kong,          platform: ashby, token: kong}
+  - {company: Notion,        platform: ashby, token: notion}
+  - {company: OpenAI,        platform: ashby, token: openai}
+  - {company: Redis,         platform: ashby, token: redis}
+  - {company: Sarvam AI,     platform: ashby, token: sarvam}
+  - {company: SpotDraft,     platform: ashby, token: spotdraft}
+  - {company: Tekion,        platform: ashby, token: tekion}
+  - {company: UiPath,        platform: ashby, token: uipath}

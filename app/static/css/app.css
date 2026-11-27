@@ -1,3 +1,4 @@
 /* Project-specific tweaks on top of Bootstrap. */
 code { word-break: break-word; }
 .card { border-radius: .5rem; }
+.job-description { white-space: pre-wrap; overflow-wrap: anywhere; }

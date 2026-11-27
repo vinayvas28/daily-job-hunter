@@ -145,6 +145,91 @@ def show_profile(obj: Context) -> None:
             )
 
 
+@cli.command("discover-jobs")
+@click.option("--company", "tokens", multiple=True, help="Only these board tokens (repeatable).")
+@click.option("--dry-run", is_flag=True, help="Fetch and evaluate, but don't write to the database.")
+@click.pass_obj
+def discover_jobs(obj: Context, tokens: tuple[str, ...], dry_run: bool) -> None:
+    """Fetch jobs from all configured boards and store matching ones."""
+    from app.services.job_discovery import (
+        BoardsConfigError, DiscoveryService, HttpClient, criteria_from_profile, load_boards,
+    )
+
+    cfg = obj.settings.app_config.discovery
+    try:
+        boards = load_boards(obj.settings.project_root / cfg.boards_file)
+    except BoardsConfigError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if tokens:
+        wanted = {t.lower() for t in tokens}
+        boards = [b for b in boards if b.token.lower() in wanted]
+        if not boards:
+            raise click.ClickException(f"No configured board matches {', '.join(tokens)}")
+
+    with session_scope(obj.session_factory) as session:
+        profile = get_profile(session)
+        if profile is None:
+            raise click.ClickException("No profile in the database. Run: python -m app.cli import-profile")
+        try:
+            criteria = criteria_from_profile(profile, cfg)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+
+    task = "discover_jobs_dry_run" if dry_run else "discover_jobs"
+    with record_execution(obj.session_factory, task) as run, HttpClient(
+        timeout=cfg.request_timeout_seconds, max_retries=cfg.max_retries
+    ) as http:
+        service = DiscoveryService(
+            obj.session_factory, http, criteria, request_delay_seconds=cfg.request_delay_seconds
+        )
+        click.echo(f"Searching {len([b for b in boards if b.enabled])} boards...")
+        report = service.run(boards, dry_run=dry_run)
+        summary = report.summary()
+        run.details = summary
+        run.message = (
+            f"{summary['new']} new, {summary['kept']} matching of {summary['fetched']} fetched; "
+            f"{summary['boards_failed']}/{summary['boards']} boards failed"
+        )
+        if report.all_failed:
+            raise click.ClickException("Every board failed; see errors above and logs/app.log")
+
+    s = summary
+    click.echo(f"\nFetched {s['fetched']} postings from {s['boards'] - s['boards_failed']}/{s['boards']} boards.")
+    click.echo(f"Matching: {s['kept']}  (new {s['new']}, updated {s['updated']}, "
+               f"duplicates collapsed {s['duplicates']}, closed {s['deactivated']})"
+               + ("  [dry run: nothing saved]" if dry_run else ""))
+    if s["skipped"]:
+        click.echo("Skipped: " + ", ".join(f"{k}={v}" for k, v in s["skipped"].items()))
+    if s["parse_errors"]:
+        click.secho(f"Unparseable postings: {s['parse_errors']} (see logs/app.log)", fg="yellow")
+    for board, error in s["errors"].items():
+        click.secho(f"FAILED {board}: {error}", fg="red")
+
+
+@cli.command("list-jobs")
+@click.option("--limit", default=25, show_default=True, type=click.IntRange(1, 1000))
+@click.option("--include-inactive", is_flag=True, help="Also show postings that have closed.")
+@click.pass_obj
+def list_jobs(obj: Context, limit: int, include_inactive: bool) -> None:
+    """List stored jobs, newest posting first."""
+    from sqlalchemy import select
+
+    from app.models import Job
+
+    stmt = select(Job).order_by(Job.posted_at.desc().nulls_last(), Job.id.desc()).limit(limit)
+    if not include_inactive:
+        stmt = stmt.where(Job.is_active.is_(True))
+    with session_scope(obj.session_factory) as session:
+        jobs = session.scalars(stmt).all()
+        if not jobs:
+            click.echo("No jobs stored yet. Run: python -m app.cli discover-jobs")
+            return
+        for job in jobs:
+            posted = job.posted_at.strftime("%Y-%m-%d") if job.posted_at else "   ?      "
+            exp = (f"{job.experience_min_years:g}+y" if job.experience_min_years is not None else "exp ?")
+            click.echo(f"{job.public_id}  {posted}  {exp:>6}  {job.company[:16]:16}  {job.title[:60]:60}  {job.location[:40]}")
+
+
 @cli.command("set-dashboard-password")
 @click.password_option("--password", prompt="New dashboard password", confirmation_prompt=True)
 @click.pass_obj

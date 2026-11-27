@@ -52,10 +52,22 @@ class ShortlistSection(BaseModel):
     daily_run_time: str = Field(default="09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
+class DiscoverySection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    boards_file: str = "config/companies.yaml"
+    max_posting_age_days: int = Field(default=30, ge=1, le=365)
+    max_title_level: int | None = Field(default=2, ge=1, le=10)
+    request_timeout_seconds: float = Field(default=20, gt=0, le=120)
+    request_delay_seconds: float = Field(default=0.5, ge=0, le=10)
+    max_retries: int = Field(default=2, ge=0, le=5)
+    role_aliases: dict[str, list[str]] = Field(default_factory=dict)
+
+
 class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     app: AppSection = AppSection()
     shortlist: ShortlistSection = ShortlistSection()
+    discovery: DiscoverySection = DiscoverySection()
 
 
 def load_app_config(path: Path) -> AppConfig:

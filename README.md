@@ -4,7 +4,7 @@ A personal AI job-search assistant. It finds new jobs that match your profile,
 scores them with Claude, emails you the best three each morning, and prepares
 applications that you approve before anything is submitted.
 
-**Status:** Phase 1 (foundation and candidate profile) is complete. See
+**Status:** Phase 1 (foundation and profile) and Phase 2 (job discovery) are complete. See
 [docs/PROJECT_PROGRESS.md](docs/PROJECT_PROGRESS.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -48,7 +48,27 @@ copy config\profile.example.yaml data\private\profile.yaml   # skip if it exists
 | `.venv\Scripts\python -m app.cli validate-profile` | Check `profile.yaml` without saving |
 | `.venv\Scripts\python -m app.cli show-profile` | Summary of the stored profile |
 | `.venv\Scripts\python -m app.cli check-config` | What's configured and what's missing |
-| `.venv\Scripts\python -m pytest` | Run the test suite |
+| `.venv\Scripts\python -m app.cli discover-jobs` | Search all boards and store matching jobs |
+| `.venv\Scripts\python -m app.cli discover-jobs --dry-run` | Same, but save nothing (try config changes) |
+| `.venv\Scripts\python -m app.cli discover-jobs --company gitlab` | Search one board |
+| `.venv\Scripts\python -m app.cli list-jobs` | Stored jobs, newest first |
+| `.venv\Scripts\python -m pytest` | Run the offline test suite |
+| `.venv\Scripts\python -m pytest -m live` | Run live tests against the real job-board APIs |
+
+## Job discovery
+
+Jobs come only from **public, documented job-board APIs** (Greenhouse, Lever,
+Ashby) for the companies in `config/companies.yaml`. No LinkedIn/Indeed
+scraping. A posting is stored when its title matches one of your target roles
+(plus aliases in `config.yaml`), it isn't senior, it's in India or remote with
+possible India eligibility, it's under `max_posting_age_days` old, and it doesn't
+require more than `hard_max_experience_years`. Uncertain cases are kept, because Claude
+scores relevance in Phase 3.
+
+To add a company: find its board token in its careers URL
+(`job-boards.greenhouse.io/<token>`, `jobs.lever.co/<token>`,
+`jobs.ashbyhq.com/<token>`), add it to `config/companies.yaml`, then run
+`discover-jobs --company <token> --dry-run`.
 
 ## Where things live
 

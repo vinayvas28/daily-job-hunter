@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ job.public_id }} · {{ app_name }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('jobs.index') }}" class="small">&larr; All jobs</a>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-2 mb-3">
+  <div>
+    <div class="text-body-secondary small">{{ job.public_id }} · {{ job.source|capitalize }}</div>
+    <h1 class="h3 mb-1">{{ job.title }}</h1>
+    <div class="fs-5">{{ job.company }}</div>
+  </div>
+  {% set link = (job.apply_url or job.url)|safe_url %}
+  {% if link %}<a class="btn btn-primary" href="{{ link }}" target="_blank" rel="noopener noreferrer">Open posting</a>{% endif %}
+</div>
+
+{% if not job.is_active %}<div class="alert alert-secondary">This posting is no longer listed on the company's board.</div>{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-5">Location</dt><dd class="col-7">{{ job.location or '—' }}
+            {% if job.alternate_locations %}<div class="text-body-secondary">also: {{ job.alternate_locations|join(', ') }}</div>{% endif %}</dd>
+          <dt class="col-5">Category</dt><dd class="col-7"><code>{{ job.location_category }}</code></dd>
+          <dt class="col-5">Experience</dt><dd class="col-7">
+            {% if job.experience_min_years is not none %}{{ '%g'|format(job.experience_min_years) }}{% if job.experience_max_years %}–{{ '%g'|format(job.experience_max_years) }}{% else %}+{% endif %} years
+              {% if job.experience_text %}<div class="text-body-secondary fst-italic">"…{{ job.experience_text }}…"</div>{% endif %}
+            {% else %}Not stated{% endif %}</dd>
+          <dt class="col-5">Salary</dt><dd class="col-7">{{ job.salary_text or 'Not stated' }}</dd>
+          <dt class="col-5">Posted</dt><dd class="col-7">{{ job.posted_at|localtime }}</dd>
+          <dt class="col-5">First seen</dt><dd class="col-7">{{ job.first_seen_at|localtime }}</dd>
+          <dt class="col-5">Department</dt><dd class="col-7">{{ job.department or '—' }}</dd>
+          <dt class="col-5">Type</dt><dd class="col-7">{{ job.employment_type or '—' }}</dd>
+          <dt class="col-5">Matched role</dt><dd class="col-7">{{ job.matched_role }} ({{ job.role_priority }})</dd>
+          <dt class="col-5">Status</dt><dd class="col-7"><span class="badge text-bg-secondary">{{ job.status }}</span></dd>
+        </dl>
+      </div>
+    </div>
+    <p class="small text-body-secondary mt-2">AI suitability analysis arrives in Phase 3.</p>
+  </div>
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-body">
+        <h2 class="h6">Description</h2>
+        {# Untrusted text from the job board: rendered escaped, never |safe. #}
+        <div class="job-description small">{{ job.description }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
