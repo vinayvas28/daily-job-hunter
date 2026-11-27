@@ -86,7 +86,9 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
 - [x] CLI: `gmail-auth`, `gmail-check`, `send-test-email`, `send-daily-digest [--dry-run]`; `check-config` additions
 - [x] 407 offline tests passing (Gmail/keyring/refresh faked)
 - [x] Real-data dry run: 3 of 16 jobs qualify (Celonis 94, Datadog 88, Zscaler 85); nothing changed
-- [ ] (!) Google Cloud setup + `gmail-auth` (README: Gmail setup), then real test email and digest
+- [x] Google Cloud OAuth set up by the user; `gmail-check` OK
+- [x] Live: test email delivered; first real digest delivered (JOB-001, JOB-002, JOB-012 → EMAILED);
+      follow-up dry run confirms they are not sent again
 ## Phase 5 – Email command processing
 ## Phase 6 – Playwright automation (demo forms first)
 ## Phase 7 – Application tracking + confirmation emails
