@@ -133,6 +133,29 @@ Qwen (optional, after scoring): summary, responsibilities, resume<->job links
 facts, scoring config, skills file, prompt and `SCORING_VERSION`, plus the
 model id. Changing any of them makes `analyse-jobs` redo the job.
 
+## Daily email (Phase 4)
+
+```
+select_shortlist (shortlist.py) ─► build_digest_job ─► render html+txt (compose.py, autoescaped)
+   └─ --dry-run: preview files, stop
+GmailClient.connect (auth errors stop here) ─► email_messages PENDING, jobs SHORTLISTED
+   ─► Gmail send ─► SENT + message/thread id, jobs EMAILED   |   FAILED + error, jobs DISCOVERED
+```
+
+| File | Responsibility |
+|---|---|
+| `services/shortlist.py` | Module D: eligible jobs, ranking, honest counts (below threshold, not analysed) |
+| `services/email/token_store.py` | Refresh token in Windows Credential Manager (or file) |
+| `services/email/gmail.py` | OAuth flow, credentials, send, error mapping |
+| `services/email/compose.py` | Jinja rendering (HTML autoescaped + text), MIME building |
+| `services/email/digest.py` | Orchestration and delivery records |
+| `templates/email/daily_digest.{html,txt}` | Inline-styled email (email clients ignore `<style>`) |
+
+**Why record PENDING before sending?** If the process dies mid-send, the row
+shows it; nothing silently disappears. **Why connect before recording?** An
+expired token shouldn't leave a FAILED email and touched jobs behind.
+**Why send-only scope?** Phase 4 doesn't need to read mail; Phase 5 will ask.
+
 ## Data model (Phase 1)
 
 ```

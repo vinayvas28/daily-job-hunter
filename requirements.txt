@@ -14,3 +14,7 @@ tzdata==2026.6          # IANA time-zone data (Windows lacks it; needed for Asia
 httpx==0.29.0           # HTTP client for job-board APIs and the local Ollama server
 pypdf==7.2.0            # Extracts resume text locally (the resume is the source of truth)
 anthropic==2.14.0       # Claude API client: only used when analysis.provider = anthropic
+google-api-python-client==2.202.0  # Gmail API
+google-auth-oauthlib==1.5.0        # One-time OAuth sign-in (installed-app flow)
+google-auth==2.63.1                # Credentials / token refresh
+keyring==25.7.0                    # Stores the Gmail refresh token in Windows Credential Manager

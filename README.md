@@ -109,6 +109,41 @@ is slow on this laptop (minutes per job, worse when RAM is short: close other
 apps). If it times out or Ollama isn't running, the job keeps its verified
 score and the text is retried on the next run.
 
+## Daily email (Gmail)
+
+Each run picks up to 3 new jobs with a verified score ≥ `shortlist.min_score`
+(fewer if fewer qualify; never padded), emails them to `AUTHORISED_EMAIL`, and
+marks them EMAILED so they're never sent twice. A failed send leaves the jobs
+eligible for the next run and records the error.
+
+### One-time Gmail setup (about 10 minutes)
+
+1. Open <https://console.cloud.google.com/>, create a project (e.g. *daily-job-hunter*).
+2. **APIs & Services → Library →** search **Gmail API** → **Enable**.
+3. **Google Auth Platform** (formerly *OAuth consent screen*) → **Get started**:
+   app name *Daily Job Hunter*, your email as support email, audience **External**.
+4. **Audience → Test users → Add users →** your Gmail address.
+   *Testing* mode tokens expire after **7 days** (you'd re-run `gmail-auth` weekly).
+   To avoid that, click **Publish app** (In production). Google then shows an
+   "unverified app" warning when you sign in: choose *Advanced → Go to Daily Job Hunter*.
+   That's expected for a personal app.
+5. **Clients → Create client →** type **Desktop app** → **Create → Download JSON**.
+   Save it as `data\private\gmail_client_secret.json` (gitignored).
+6. In `.env` set `AUTHORISED_EMAIL=your.address@gmail.com`.
+7. Then:
+
+```powershell
+.venv\Scripts\python -m app.cli gmail-auth              # browser opens: sign in, allow "send email"
+.venv\Scripts\python -m app.cli send-test-email         # check your inbox
+.venv\Scripts\python -m app.cli send-daily-digest --dry-run   # preview in data\private\email_previews
+.venv\Scripts\python -m app.cli send-daily-digest       # the real thing
+```
+
+The app asks only for permission to **send** email (Phase 5 will add read access
+for reply commands). The refresh token is stored in **Windows Credential
+Manager** (entry `daily-job-hunter`), not in a file. To revoke access: delete
+that entry and remove the app at <https://myaccount.google.com/permissions>.
+
 ## Where things live
 
 | Path | Contents | In Git? |

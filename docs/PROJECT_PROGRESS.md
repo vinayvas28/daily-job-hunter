@@ -72,7 +72,21 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
 - [x] 370 offline tests passing
 - [ ] Qwen text for all jobs. Measured: >10 min/job with 0.24 GB RAM free (memory-starved laptop)
 
-## Phase 4 – Gmail (OAuth, HTML template, daily email)
+## Phase 4 – Gmail (OAuth, HTML template, daily email) (code complete 2026-11-27)
+- [x] Settings: `AUTHORISED_EMAIL` (only recipient), `gmail:` (client file, token store, scopes), `email:`,
+      `shortlist.min_score`
+- [x] OAuth installed-app flow (`gmail-auth`); least privilege (`gmail.send` only)
+- [x] Refresh token only, stored in Windows Credential Manager (keyring); file store as fallback
+- [x] Gmail client with error mapping (auth / rejected / temporary) and retries
+- [x] Module D shortlist: verified score ≥ min, never-emailed, best score then newest, ≤ 3, never padded
+- [x] HTML + plain-text digest template: all spec fields, JOB-IDs, command instructions, escaping,
+      http(s)-only links; fallback summary quotes the role section, not the company blurb
+- [x] Delivery records: `email_messages` (status, Gmail message + thread id), jobs SHORTLISTED → EMAILED,
+      failure → FAILED + jobs eligible again; `shortlisted_at` / `emailed_at`
+- [x] CLI: `gmail-auth`, `gmail-check`, `send-test-email`, `send-daily-digest [--dry-run]`; `check-config` additions
+- [x] 407 offline tests passing (Gmail/keyring/refresh faked)
+- [x] Real-data dry run: 3 of 16 jobs qualify (Celonis 94, Datadog 88, Zscaler 85); nothing changed
+- [ ] (!) Google Cloud setup + `gmail-auth` (README: Gmail setup), then real test email and digest
 ## Phase 5 – Email command processing
 ## Phase 6 – Playwright automation (demo forms first)
 ## Phase 7 – Application tracking + confirmation emails

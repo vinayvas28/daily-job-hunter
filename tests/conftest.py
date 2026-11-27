@@ -76,6 +76,7 @@ def settings(tmp_path: Path):
             "DASHBOARD_PASSWORD_HASH": generate_password_hash(TEST_PASSWORD),
             # Never let tests pick up a real key from the environment.
             "ANTHROPIC_API_KEY": "",
+            "AUTHORISED_EMAIL": "",
         },
         project_root=PROJECT_ROOT,
     )

@@ -118,6 +118,19 @@ def current_analysis(session: Session, job_id: int) -> JobAnalysis | None:
     ).first()
 
 
+def latest_analysis_ids():
+    """Subquery (job_id, analysis_id): each job's newest successful hybrid analysis.
+    Shared by the dashboard and the shortlist. Ids grow over time, so max(id) is newest."""
+    from sqlalchemy import func
+
+    return (
+        select(JobAnalysis.job_id, func.max(JobAnalysis.id).label("analysis_id"))
+        .where(JobAnalysis.status == AnalysisStatus.OK, JobAnalysis.scoring_version.is_not(None))
+        .group_by(JobAnalysis.job_id)
+        .subquery()
+    )
+
+
 def jobs_needing_analysis(session: Session, candidate_hash: str, model_id: str) -> list[Job]:
     """Active jobs without a finished analysis for exactly these inputs.
 

@@ -437,6 +437,123 @@ def check_consistency(obj: Context, job: str, runs: int, sampled: bool) -> None:
         click.echo(f"Estimated cost: ${cost:.4f}")
 
 
+# ---------------------------------------------------------------- Gmail (Phase 4)
+def _token_store(settings: Settings):
+    from app.services.email import FileTokenStore, KeyringTokenStore
+
+    g = settings.app_config.gmail
+    return KeyringTokenStore() if g.token_store == "keyring" else FileTokenStore(settings.project_root / g.token_path)
+
+
+def _gmail_sender(settings: Settings):
+    """Returns a zero-arg function that connects to Gmail and yields a send function."""
+    from app.services.email import GmailClient
+
+    g = settings.app_config.gmail
+
+    def connect():
+        client = GmailClient.connect(settings.project_root / g.client_secret_path, g.scopes,
+                                     _token_store(settings), g.send_retries)
+        return client.send
+
+    return connect
+
+
+@cli.command("gmail-auth")
+@click.pass_obj
+def gmail_auth(obj: Context) -> None:
+    """One-time Google sign-in (opens your browser). Stores the refresh token securely."""
+    from app.services.email import GmailError, run_oauth_flow
+
+    g = obj.settings.app_config.gmail
+    store = _token_store(obj.settings)
+    click.echo(f"Requesting Gmail permission(s): {', '.join(s.rsplit('/', 1)[-1] for s in g.scopes)}")
+    try:
+        token = run_oauth_flow(obj.settings.project_root / g.client_secret_path, g.scopes, store)
+    except GmailError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Authorised. Granted: {', '.join(s.rsplit('/', 1)[-1] for s in token.scopes)}. "
+               f"Refresh token stored in {store.describe()}.")
+
+
+@cli.command("gmail-check")
+@click.pass_obj
+def gmail_check(obj: Context) -> None:
+    """Verify Gmail authorisation works (refreshes the token; sends nothing)."""
+    from app.services.email import GmailError, load_credentials
+
+    g = obj.settings.app_config.gmail
+    try:
+        creds = load_credentials(obj.settings.project_root / g.client_secret_path, g.scopes, _token_store(obj.settings))
+    except GmailError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Gmail authorisation OK (scopes: {', '.join(s.rsplit('/', 1)[-1] for s in creds.scopes or g.scopes)}).")
+
+
+@cli.command("send-test-email")
+@click.pass_obj
+def send_test_email(obj: Context) -> None:
+    """Send a short test email to AUTHORISED_EMAIL and record it."""
+    from app.models import EmailKind, EmailMessage, EmailStatus
+    from app.services.email import GmailError, build_message
+
+    to = obj.settings.authorised_email
+    if not to:
+        raise click.ClickException("Set AUTHORISED_EMAIL in .env first.")
+    subject = "Daily Job Hunter – test email"
+    msg = build_message(to, subject, "This is a test from Daily Job Hunter. Gmail sending works.\n")
+    with record_execution(obj.session_factory, "send_test_email") as run:
+        try:
+            sent = _gmail_sender(obj.settings)()(msg)
+        except GmailError as exc:
+            with session_scope(obj.session_factory) as s:
+                s.add(EmailMessage(kind=EmailKind.TEST, status=EmailStatus.FAILED, to_address=to, subject=subject,
+                                   error=str(exc)[:2000]))
+            raise click.ClickException(str(exc)) from exc
+        with session_scope(obj.session_factory) as s:
+            from app.db import utcnow
+
+            s.add(EmailMessage(kind=EmailKind.TEST, status=EmailStatus.SENT, to_address=to, subject=subject,
+                               gmail_message_id=sent.message_id, gmail_thread_id=sent.thread_id, sent_at=utcnow()))
+        run.message = "test email sent"
+    click.echo("Test email sent. Check your Gmail inbox.")
+
+
+@cli.command("send-daily-digest")
+@click.option("--dry-run", is_flag=True, help="Render to data/private/email_previews; send nothing, change nothing.")
+@click.pass_obj
+def send_daily_digest(obj: Context, dry_run: bool) -> None:
+    """Email today's top jobs (verified scores) to AUTHORISED_EMAIL."""
+    from app.services.email import DailyDigestService, GmailError
+
+    service = DailyDigestService(obj.session_factory, obj.settings, connect_sender=_gmail_sender(obj.settings))
+    task = "send_daily_digest_dry_run" if dry_run else "send_daily_digest"
+    with record_execution(obj.session_factory, task) as run:
+        try:
+            report = service.run(dry_run=dry_run)
+        except GmailError as exc:
+            raise click.ClickException(str(exc)) from exc
+        run.details = {"subject": report.subject, "jobs": report.public_ids, "sent": report.sent,
+                       "below_min_score": report.below_min_score, "not_analysed": report.not_analysed,
+                       "error": report.error}
+        run.message = (report.error and f"FAILED: {report.error}") or report.skipped_reason or (
+            f"{'previewed' if dry_run else 'sent'}: {report.subject}")
+
+    click.echo(f"Subject: {report.subject}")
+    click.echo(f"Jobs: {', '.join(report.public_ids) or 'none'}"
+               + (f"  ({report.below_min_score} below min score" if report.below_min_score else "  (")
+               + (f", {report.not_analysed} not analysed yet)" if report.not_analysed else ")"))
+    if report.skipped_reason:
+        click.echo(f"Nothing sent: {report.skipped_reason}")
+    elif dry_run:
+        for path in report.preview_paths:
+            click.echo(f"Preview: {path}")
+    elif report.error:
+        raise click.ClickException(f"Not sent (jobs stay eligible for the next run): {report.error}")
+    else:
+        click.echo("Sent. Jobs marked EMAILED (they won't be sent again).")
+
+
 @cli.command("set-dashboard-password")
 @click.password_option("--password", prompt="New dashboard password", confirmation_prompt=True)
 @click.pass_obj
@@ -473,6 +590,14 @@ def check_config(obj: Context) -> None:
     click.echo(f"[{ok((s.project_root / '.env').exists())}] .env file")
     click.echo(f"[{ok(s.secret_key not in INSECURE_SECRET_KEYS and len(s.secret_key) >= 32)}] FLASK_SECRET_KEY")
     click.echo(f"[{ok(bool(s.dashboard_password_hash))}] DASHBOARD_PASSWORD_HASH")
+    click.echo(f"[{ok(bool(s.authorised_email))}] AUTHORISED_EMAIL (digest recipient)")
+    g = s.app_config.gmail
+    click.echo(f"[{ok((s.project_root / g.client_secret_path).exists())}] Gmail OAuth client file ({g.client_secret_path})")
+    try:
+        authorised = _token_store(s).load() is not None
+    except Exception:  # noqa: BLE001 - keyring backend problems shouldn't break the report
+        authorised = False
+    click.echo(f"[{ok(authorised)}] Gmail authorisation" + ("" if authorised else "  -> run: python -m app.cli gmail-auth"))
     analysis = s.app_config.analysis
     if analysis.provider == "ollama":
         from app.services.ai_analysis import AnalysisRetryable

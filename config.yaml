@@ -8,6 +8,19 @@ app:
 shortlist:
   daily_size: 3                # max jobs per daily email; fewer are sent if fewer qualify
   daily_run_time: "09:00"      # local time in app.timezone (used by Task Scheduler setup)
+  min_score: 50                # never email jobs whose verified match score is below this
+
+email:
+  send_when_empty: true        # on days with no qualifying jobs, send a short "nothing new" email
+  commands_enabled: false      # Phase 5 turns on reply commands (APPLY JOB-001, ...)
+  preview_dir: data/private/email_previews   # --dry-run writes the rendered email here
+
+gmail:
+  client_secret_path: data/private/gmail_client_secret.json  # OAuth "Desktop app" client from Google Cloud
+  token_store: keyring         # Windows Credential Manager; "file" stores data/private/gmail_token.json
+  scopes:                      # least privilege: send only (Phase 5 adds read access)
+    - https://www.googleapis.com/auth/gmail.send
+  send_retries: 2
 
 discovery:
   boards_file: config/companies.yaml

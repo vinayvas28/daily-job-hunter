@@ -51,6 +51,36 @@ class ShortlistSection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     daily_size: int = Field(default=3, ge=1, le=10)
     daily_run_time: str = Field(default="09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    min_score: int = Field(default=50, ge=0, le=100)  # jobs below this verified score are never emailed
+
+
+GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+
+
+class GmailSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    client_secret_path: str = "data/private/gmail_client_secret.json"
+    # keyring = Windows Credential Manager (recommended); file = token_path (plain JSON, gitignored)
+    token_store: Literal["keyring", "file"] = "keyring"
+    token_path: str = "data/private/gmail_token.json"
+    # Least privilege: Phase 4 only sends. Phase 5 adds read access (requires re-running gmail-auth).
+    scopes: list[str] = Field(default_factory=lambda: [GMAIL_SEND_SCOPE], min_length=1)
+    send_retries: int = Field(default=2, ge=0, le=5)
+
+    @field_validator("scopes")
+    @classmethod
+    def _google_scopes(cls, value: list[str]) -> list[str]:
+        bad = [s for s in value if not s.startswith("https://www.googleapis.com/auth/gmail.")]
+        if bad:
+            raise ValueError(f"only Gmail scopes are allowed, got {bad}")
+        return value
+
+
+class EmailSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    send_when_empty: bool = True       # send a short "no new matches" email instead of nothing
+    commands_enabled: bool = False     # Phase 5: replies are read and acted on
+    preview_dir: str = "data/private/email_previews"
 
 
 class DiscoverySection(BaseModel):
@@ -165,6 +195,8 @@ class AppConfig(BaseModel):
     shortlist: ShortlistSection = ShortlistSection()
     discovery: DiscoverySection = DiscoverySection()
     analysis: AnalysisSection = AnalysisSection()
+    email: EmailSection = EmailSection()
+    gmail: GmailSection = GmailSection()
 
 
 def load_app_config(path: Path) -> AppConfig:
@@ -195,6 +227,8 @@ class Settings:
     app_config: AppConfig = field(default_factory=AppConfig)
     # repr=False keeps the key out of tracebacks and debug prints of Settings.
     anthropic_api_key: str | None = field(default=None, repr=False)
+    # The only address the app emails (and, from Phase 5, takes commands from).
+    authorised_email: str | None = field(default=None, repr=False)
     project_root: Path = PROJECT_ROOT
 
     @property
@@ -266,6 +300,10 @@ def load_settings(
     except ValueError as exc:
         raise ConfigError("DASHBOARD_PORT must be an integer") from exc
 
+    authorised_email = get("AUTHORISED_EMAIL").lower() or None
+    if authorised_email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", authorised_email):
+        raise ConfigError("AUTHORISED_EMAIL is not a valid email address")
+
     log_level = get("LOG_LEVEL", "INFO").upper()
     if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
         raise ConfigError(f"LOG_LEVEL {log_level!r} is not a valid logging level")
@@ -286,4 +324,5 @@ def load_settings(
         app_config=load_app_config(config_path or project_root / "config.yaml"),
         project_root=project_root,
         anthropic_api_key=get("ANTHROPIC_API_KEY") or None,
+        authorised_email=authorised_email,
     )

@@ -1,0 +1,43 @@
+DAILY JOB HUNTER - {{ generated_at|localtime('%A, %d %B %Y') }}
+{% if jobs %}{{ jobs|length }} new {{ 'opportunity' if jobs|length == 1 else 'opportunities' }}{% else %}No new opportunities today{% endif %}
+
+{% if jobs|length < target %}
+{% if jobs %}Only {{ jobs|length }} of the usual {{ target }} met today's bar{% else %}No new job met today's bar{% endif %} (verified match score of at least {{ min_score }}).{% if below_min_score %} {{ below_min_score }} other new job(s) scored lower.{% endif %}{% if not_analysed %} {{ not_analysed }} new job(s) still await analysis.{% endif %} Listings are never padded.
+
+{% endif %}
+{% for job in jobs %}
+==================================================
+{{ job.public_id }}  {{ job.title }}
+{{ job.company }} - {{ job.location }}
+Match score: {{ job.score }}/100 (coverage {{ job.coverage_pct }}%)
+Posted: {{ job.posted }}
+Experience: {{ job.experience }}
+Salary: {{ job.salary }}
+
+{{ 'Summary (AI-written, checked against the posting)' if job.summary_source == 'ai' else 'From the posting' }}:
+{{ job.summary }}
+
+{% if job.required_skills %}Required skills: {{ job.required_skills|join(', ') }}
+{% endif %}
+{% if job.preferred %}Preferred: {{ job.preferred|join(', ') }}
+{% endif %}
+{% if job.matched %}You match: {{ job.matched|join(', ') }}
+{% endif %}
+{% if job.partial %}Related experience: {{ job.partial|join(', ') }}
+{% endif %}
+{% if job.missing %}Missing skills: {{ job.missing|join(', ') }}
+{% endif %}
+{% for c in job.concerns %}Note: {{ c }}
+{% endfor %}
+{% if job.link %}Apply: {{ job.link }}
+{% endif %}
+
+{% endfor %}
+==================================================
+REPLY TO THIS EMAIL TO INSTRUCT THE AGENT
+{% if not commands_enabled %}(Reply commands are not active yet - coming in the next phase. Replies are not read for now.)
+{% endif %}
+{% for cmd, what in commands %}  {{ cmd }}  - {{ what }}
+{% endfor %}
+
+Match scores come from verifiable rules (not AI) and are a ranking heuristic, not a prediction of hiring success. Nothing is ever submitted without your explicit approval.

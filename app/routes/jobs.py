@@ -5,23 +5,14 @@ from flask import Blueprint, abort, current_app, render_template, request
 from sqlalchemy import func, select
 
 from app.db import session_scope
-from app.models import AnalysisStatus, Job, JobAnalysis
+from app.models import Job, JobAnalysis
 from app.routes.auth import login_required
 from app.services.ai_analysis import current_analysis
+from app.services.ai_analysis.service import latest_analysis_ids
 from app.services.ai_analysis.scoring import LABELS
 
 bp = Blueprint("jobs", __name__, url_prefix="/jobs")
 PAGE_SIZE = 50
-
-
-def _latest_ok_analysis_ids():
-    """Subquery: newest OK analysis id per job (ids grow over time)."""
-    return (
-        select(JobAnalysis.job_id, func.max(JobAnalysis.id).label("analysis_id"))
-        .where(JobAnalysis.status == AnalysisStatus.OK, JobAnalysis.scoring_version.is_not(None))
-        .group_by(JobAnalysis.job_id)
-        .subquery()
-    )
 
 
 @bp.route("/")
@@ -32,7 +23,7 @@ def index():
     sort = request.args.get("sort", "score")
     page = max(request.args.get("page", 1, type=int), 1)
 
-    latest = _latest_ok_analysis_ids()
+    latest = latest_analysis_ids()
     stmt = (
         select(Job, JobAnalysis.overall_score)
         .outerjoin(latest, latest.c.job_id == Job.id)

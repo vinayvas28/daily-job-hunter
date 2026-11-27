@@ -7,9 +7,6 @@ from __future__ import annotations
 
 import logging
 import secrets
-from datetime import timezone
-from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 
 from flask import Flask, render_template
 from flask_wtf.csrf import CSRFProtect
@@ -60,23 +57,10 @@ def create_app(settings: Settings | None = None) -> Flask:
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(jobs_bp)
 
-    tz = ZoneInfo(settings.app_config.app.timezone)
+    from app.template_filters import make_localtime, safe_url
 
-    @app.template_filter("localtime")
-    def _localtime(value, fmt="%d %b %Y, %H:%M"):
-        """Render a UTC datetime in the configured time zone (IST by default)."""
-        if value is None:
-            return "—"
-        if value.tzinfo is None:  # SQLite returns naive datetimes; we always store UTC
-            value = value.replace(tzinfo=timezone.utc)
-        return value.astimezone(tz).strftime(fmt)
-
-    @app.template_filter("safe_url")
-    def _safe_url(value):
-        """Only http(s) links from job boards may be rendered (blocks javascript: URLs)."""
-        if value and urlsplit(value).scheme.lower() in {"http", "https"}:
-            return value
-        return None
+    app.add_template_filter(make_localtime(settings.app_config.app.timezone), "localtime")
+    app.add_template_filter(safe_url, "safe_url")
 
     @app.context_processor
     def _inject_app_name():

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Daily Job Hunter</title></head>
+{# Email clients ignore <style> blocks unpredictably: all styling is inline. Everything is autoescaped. #}
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2937;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:16px 0;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:8px;">
+  <tr><td style="padding:20px 24px;background:#111827;color:#ffffff;border-radius:8px 8px 0 0;">
+    <div style="font-size:18px;font-weight:600;">Daily Job Hunter</div>
+    <div style="font-size:13px;color:#d1d5db;">
+      {% if jobs %}{{ jobs|length }} new {{ 'opportunity' if jobs|length == 1 else 'opportunities' }} for {{ generated_at|localtime('%A, %d %B %Y') }}{% else %}No new opportunities for {{ generated_at|localtime('%A, %d %B %Y') }}{% endif %}
+    </div>
+  </td></tr>
+
+  {% if jobs|length < target %}
+  <tr><td style="padding:16px 24px 0 24px;font-size:13px;color:#4b5563;">
+    {% if jobs %}Only {{ jobs|length }} of the usual {{ target }} met today's bar (verified match score of at least {{ min_score }}).{% else %}No new job met today's bar (verified match score of at least {{ min_score }}).{% endif %}
+    {% if below_min_score %} {{ below_min_score }} other new job{{ 's' if below_min_score != 1 }} scored lower.{% endif %}
+    {% if not_analysed %} {{ not_analysed }} new job{{ 's' if not_analysed != 1 }} still await analysis.{% endif %}
+    Listings are never padded to reach {{ target }}.
+  </td></tr>
+  {% endif %}
+
+  {% for job in jobs %}
+  <tr><td style="padding:20px 24px;border-bottom:1px solid #e5e7eb;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td style="vertical-align:top;">
+        <div style="font-size:12px;color:#6b7280;font-weight:600;letter-spacing:.5px;">{{ job.public_id }}</div>
+        <div style="font-size:17px;font-weight:600;margin:2px 0;">{{ job.title }}</div>
+        <div style="font-size:14px;color:#374151;">{{ job.company }} · {{ job.location }}</div>
+      </td>
+      <td style="vertical-align:top;text-align:right;width:90px;">
+        <div style="display:inline-block;padding:6px 10px;border-radius:6px;font-weight:700;font-size:16px;color:#ffffff;background:{{ '#15803d' if job.score >= 70 else ('#b45309' if job.score >= 50 else '#6b7280') }};">{{ job.score }}/100</div>
+        <div style="font-size:11px;color:#6b7280;margin-top:4px;">coverage {{ job.coverage_pct }}%</div>
+      </td>
+    </tr></table>
+
+    <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;margin:12px 0;color:#374151;">
+      <tr><td style="padding:2px 12px 2px 0;color:#6b7280;">Posted</td><td>{{ job.posted }}</td></tr>
+      <tr><td style="padding:2px 12px 2px 0;color:#6b7280;">Experience</td><td>{{ job.experience }}</td></tr>
+      <tr><td style="padding:2px 12px 2px 0;color:#6b7280;">Salary</td><td>{{ job.salary }}</td></tr>
+    </table>
+
+    <div style="font-size:13px;line-height:1.5;margin-bottom:10px;">
+      <span style="color:#6b7280;">{{ 'Summary (AI-written, checked against the posting):' if job.summary_source == 'ai' else 'From the posting:' }}</span><br>{{ job.summary }}
+    </div>
+
+    <div style="font-size:13px;line-height:1.6;">
+      {% if job.required_skills %}<div><strong>Required skills:</strong> {{ job.required_skills|join(', ') }}</div>{% endif %}
+      {% if job.preferred %}<div><strong>Preferred:</strong> {{ job.preferred|join(', ') }}</div>{% endif %}
+      {% if job.matched %}<div style="color:#15803d;"><strong>You match:</strong> {{ job.matched|join(', ') }}</div>{% endif %}
+      {% if job.partial %}<div style="color:#b45309;"><strong>Related experience:</strong> {{ job.partial|join(', ') }}</div>{% endif %}
+      {% if job.missing %}<div style="color:#b91c1c;"><strong>Missing skills:</strong> {{ job.missing|join(', ') }}</div>{% endif %}
+      {% for c in job.concerns %}<div style="color:#b45309;">⚠ {{ c }}</div>{% endfor %}
+    </div>
+
+    {% if job.link|safe_url %}
+    <div style="margin-top:14px;"><a href="{{ job.link }}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:8px 14px;border-radius:6px;font-size:13px;font-weight:600;">View &amp; apply</a></div>
+    {% endif %}
+  </td></tr>
+  {% endfor %}
+
+  <tr><td style="padding:20px 24px;font-size:13px;color:#374151;background:#f9fafb;border-radius:0 0 8px 8px;">
+    <div style="font-weight:600;margin-bottom:6px;">Reply to this email to instruct the agent</div>
+    {% if not commands_enabled %}<div style="color:#b45309;margin-bottom:6px;">Reply commands are not active yet (coming in the next phase). Replies are not read for now.</div>{% endif %}
+    <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;">
+      {% for cmd, what in commands %}<tr><td style="padding:2px 12px 2px 0;font-family:Consolas,monospace;white-space:nowrap;">{{ cmd }}</td><td style="color:#6b7280;">{{ what }}</td></tr>{% endfor %}
+    </table>
+    <div style="margin-top:12px;font-size:11px;color:#9ca3af;">Match scores are computed by verifiable rules from the posting and your resume (not by AI) and are a ranking heuristic, not a prediction of hiring success. "Coverage" is the share of scoring criteria the posting actually states. Nothing is ever submitted without your explicit approval.</div>
+  </td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>
