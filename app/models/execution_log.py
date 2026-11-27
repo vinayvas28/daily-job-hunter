@@ -52,7 +52,11 @@ def record_execution(factory: sessionmaker[Session], task_name: str) -> Iterator
     swallowed.
     """
     with session_scope(factory) as session:
-        entry = ExecutionLog(task_name=task_name, status=ExecutionStatus.RUNNING)
+        import os
+
+        run_id = os.environ.get("DJH_RUN_ID")  # set when started from the dashboard
+        entry = ExecutionLog(task_name=task_name, status=ExecutionStatus.RUNNING,
+                             details={"run_id": run_id} if run_id else {})
         session.add(entry)
         session.flush()
         entry_id = entry.id

@@ -4,9 +4,9 @@ A personal AI job-search assistant. It finds new jobs that match your profile,
 scores them with Claude, emails you the best three each morning, and prepares
 applications that you approve before anything is submitted.
 
-**Status:** Phases 1–7 are complete: profile, discovery, hybrid analysis, the daily email, reply
-commands, preparing, approving and submitting applications, and tracking. Phase 8 (dashboard controls
-and Task Scheduler) is next. See
+**Status:** All 8 phases are complete: profile, discovery, hybrid analysis, the daily email, reply
+commands, preparing, approving and submitting applications, tracking, the dashboard with manual
+controls, and Windows Task Scheduler. See
 [docs/PROJECT_PROGRESS.md](docs/PROJECT_PROGRESS.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -50,6 +50,9 @@ copy config\profile.example.yaml data\private\profile.yaml   # skip if it exists
 | `.venv\Scripts\python -m app.cli validate-profile` | Check `profile.yaml` without saving |
 | `.venv\Scripts\python -m app.cli show-profile` | Summary of the stored profile |
 | `.venv\Scripts\python -m app.cli check-config` | What's configured and what's missing |
+| `.venv\Scripts\python -m app.cli run-daily [--dry-run]` | The 09:00 job: discover, score, email |
+| `.venv\Scripts\python -m app.cli run-replies [--dry-run]` | Act on emailed commands; prepare; submit approved |
+| `.venv\Scripts\python -m app.cli schedule-tasks` | Task Scheduler status (`--install`, `--uninstall`, `--run NAME`) |
 | `.venv\Scripts\python -m app.cli discover-jobs` | Search all boards and store matching jobs |
 | `.venv\Scripts\python -m app.cli discover-jobs --dry-run` | Same, but save nothing (try config changes) |
 | `.venv\Scripts\python -m app.cli discover-jobs --company gitlab` | Search one board |
@@ -225,6 +228,47 @@ is clicked once. A job is marked **APPLIED only when the website shows a new
 confirmation**. Without one it's "unverified": never resubmitted, so you check
 your inbox. Switch submission off entirely with
 `applications.submission_enabled: false` in `config.yaml`.
+
+## Running it every day (Windows Task Scheduler)
+
+Three independent scheduled tasks run the CLI directly, with no dashboard and no open terminal:
+
+| Task | Command | When |
+|---|---|---|
+| `daily-search` | `run-daily`: discover, score, email the shortlist | every day at 09:00 IST |
+| `email-commands` | `run-replies`: your emailed commands, then prepare and submit as requested | every 15 minutes |
+| `monitor` | `monitor-applications`: confirmations and recovery | every hour |
+
+```powershell
+.venv\Scripts\python -m app.cli schedule-tasks --install      # create/update the tasks (run it yourself once)
+.venv\Scripts\python -m app.cli schedule-tasks                # status: next run, last run, last result
+.venv\Scripts\python -m app.cli schedule-tasks --run monitor  # start one now through Task Scheduler
+.venv\Scripts\python -m app.cli schedule-tasks --uninstall    # remove them
+```
+
+The tasks run as you, **only while you're signed in**. No password is stored, and they can reach the
+Gmail token in Windows Credential Manager. A run missed while the laptop slept starts when it wakes,
+and a run that is still going is never started twice. Times and intervals are in `config.yaml` under
+`schedule:`; run `--install` again after changing them. Each run is recorded on the dashboard's
+**Logs** page.
+
+## Dashboard
+
+`.venv\Scripts\python run.py`, then open http://127.0.0.1:5000 and sign in.
+
+| Page | What you can do |
+|---|---|
+| Overview | Pipeline counts, what needs you, the schedule, and **Run now** buttons (with Stop) for every scheduled command |
+| Jobs | Discovered jobs with verified scores and evidence; "Shortlisted only" filter |
+| Applications | History of every application; **review and approve** (or approve and submit now); prepare now |
+| Profile | Your profile; **Edit job preferences** (saved into `profile.yaml`, backup kept, imported at once) |
+| Logs | Every task run (scheduled, dashboard or terminal) with errors, the email-command audit, and `logs/app.log` |
+| Configuration | Setup checks, the schedule, and all non-secret settings (secrets show only as set or missing) |
+
+Browser and local-AI tasks run one at a time, because this laptop has little free memory. Stopping a
+run is safe:
+- a preparation it was doing is queued again;
+- a submission it was making becomes "unverified" and is never resubmitted.
 
 ## Tracking and monitoring
 

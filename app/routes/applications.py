@@ -51,7 +51,10 @@ def detail(job_id: int):
         h = job_history(db, job_id)
         if h is None:
             abort(404)
-        return render_template("applications/detail.html", h=h, job=h.job)
+        from app.routes.dashboard import task_runner
+
+        return render_template("applications/detail.html", h=h, job=h.job, runs=task_runner().all_info(),
+                               submission_enabled=current_app.extensions["settings"].app_config.applications.submission_enabled)
 
 
 @bp.route("/<int:job_id>/screenshot/<int:application_id>/<int:index>")
@@ -70,3 +73,37 @@ def screenshot(job_id: int, application_id: int, index: int):
     response = send_file(path, mimetype="image/png", max_age=0)
     response.headers["Cache-Control"] = "private, no-store"
     return response
+
+
+@bp.route("/<int:job_id>/approve", methods=["POST"])
+@login_required
+def approve(job_id: int):
+    """Dashboard approval: same rules as the email command, for the attempt you were shown."""
+    from flask import flash, redirect, url_for
+
+    from app.db import utcnow
+    from app.routes.dashboard import task_runner
+    from app.services.applications.approval import ACCEPTED, approve as approve_application
+    from app.services.task_runner import TaskRunnerError
+
+    if request.form.get("confirm") != "yes":
+        flash("Tick the box to confirm you checked every value and make the declarations listed.", "warning")
+        return redirect(url_for("applications.detail", job_id=job_id))
+    with session_scope(current_app.extensions["db_session_factory"]) as db:
+        job = db.get(Job, job_id)
+        if job is None:
+            abort(404)
+        result = approve_application(db, job, utcnow(), via="dashboard",
+                                     reviewed_application_id=request.form.get("application_id", type=int))
+    flash(result.detail, "success" if result.outcome == ACCEPTED else "warning")
+    if result.outcome == ACCEPTED and request.form.get("submit_now") == "yes":
+        if not current_app.extensions["settings"].app_config.applications.submission_enabled:
+            flash("Submission is switched off in config.yaml (applications.submission_enabled).", "warning")
+        else:
+            try:
+                task_runner().start("submit")
+                flash("Submission started: the form is filled again and checked against what you approved first.",
+                      "info")
+            except TaskRunnerError as exc:
+                flash(f"Approved, but not submitted yet: {exc} It will be submitted on the next run.", "warning")
+    return redirect(url_for("applications.detail", job_id=job_id))

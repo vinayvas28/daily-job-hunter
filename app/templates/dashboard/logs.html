@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Logs · {{ app_name }}{% endblock %}
+{% block content %}
+<h1 class="h3">Logs and execution history</h1>
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+  <h2 class="h5 mb-0">Task runs <span class="small text-body-secondary fw-normal">(scheduled, dashboard and terminal; latest 200)</span></h2>
+  <form method="get" class="d-flex gap-2">
+    <select class="form-select form-select-sm" name="task" aria-label="Task">
+      <option value="">All tasks</option>
+      {% for t in task_names %}<option value="{{ t }}" {{ 'selected' if t == task }}>{{ t }}</option>{% endfor %}
+    </select>
+    <select class="form-select form-select-sm" name="status" aria-label="Status">
+      <option value="">Any status</option>
+      {% for s in ['SUCCESS', 'FAILED', 'RUNNING'] %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-sm btn-outline-secondary" type="submit">Filter</button>
+  </form>
+</div>
+<div class="card mb-4"><div class="table-responsive">
+  <table class="table table-sm table-hover mb-0 small align-middle">
+    <thead class="table-light"><tr><th>#</th><th>Task</th><th>Status</th><th>Started (IST)</th><th>Took</th><th>Message</th></tr></thead>
+    {% for r in runs %}
+    <tr>
+      <td><a href="{{ url_for('dashboard.log_detail', run_id=r.id) }}">{{ r.id }}</a></td>
+      <td><code>{{ r.task_name }}</code></td>
+      <td><span class="badge text-bg-{{ {'SUCCESS': 'success', 'FAILED': 'danger'}.get(r.status, 'secondary') }}">{{ r.status }}</span></td>
+      <td class="text-nowrap">{{ r.started_at|localtime }}</td>
+      <td class="text-nowrap">{% if r.finished_at %}{{ ((r.finished_at - r.started_at).total_seconds())|round|int }} s{% endif %}</td>
+      <td>{{ (r.message or '')|truncate(160) }}</td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="text-body-secondary">No runs.</td></tr>{% endfor %}
+  </table>
+</div></div>
+
+<h2 class="h5">Email commands <span class="small text-body-secondary fw-normal">(latest 30; full audit: <code>show-commands</code>)</span></h2>
+<div class="card mb-4"><div class="table-responsive">
+  <table class="table table-sm mb-0 small">
+    <thead class="table-light"><tr><th>Received</th><th>Status</th><th>Subject</th><th>Command → result</th></tr></thead>
+    {% for m in commands %}
+    <tr>
+      <td class="text-nowrap">{{ m.received_at|localtime }}</td>
+      <td>{{ m.status }}</td>
+      <td>{{ m.subject|truncate(60) }}</td>
+      <td>{% for a in m.actions %}<div><code>{{ a.raw_text|truncate(50) }}</code> → {{ a.outcome }}</div>{% else %}<span class="text-body-secondary">{{ m.verification|truncate(80) }}</span>{% endfor %}</td>
+    </tr>
+    {% else %}<tr><td colspan="4" class="text-body-secondary">None yet.</td></tr>{% endfor %}
+  </table>
+</div></div>
+
+<h2 class="h5">Application log <span class="small text-body-secondary fw-normal">(last 150 lines of logs/app.log; emails, phone numbers and keys are redacted)</span></h2>
+<pre class="card card-body small bg-dark text-light" style="max-height: 28rem; overflow: auto; white-space: pre-wrap;">{{ tail|join('') or 'Empty.' }}</pre>
+{% endblock %}

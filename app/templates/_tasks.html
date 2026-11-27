@@ -1,0 +1,19 @@
+{# Run/Stop control for one task. `info` is the latest RunInfo or none. #}
+{% macro task_control(key, task, info, next_url, size='sm', label=None) -%}
+  {% if info and info.running %}
+    <form method="post" action="{{ url_for('control.stop', key=key) }}" class="d-inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <a class="btn btn-{{ size }} btn-outline-secondary" href="{{ url_for('control.output', key=key) }}">
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Running…</a>
+      <button class="btn btn-{{ size }} btn-outline-danger" type="submit">Stop</button>
+    </form>
+  {% else %}
+    <form method="post" action="{{ url_for('control.start', key=key) }}" class="d-inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <button class="btn btn-{{ size }} btn-outline-primary" type="submit" title="{{ task.help }}">{{ label or task.label }}</button>
+    </form>
+    {% if info %}<a class="small ms-1" href="{{ url_for('control.output', key=key) }}">last output</a>{% endif %}
+  {% endif %}
+{%- endmacro %}

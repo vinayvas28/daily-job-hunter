@@ -187,3 +187,21 @@ def test_yaml_yes_no_stay_words(tmp_path):
 def test_plan_explains_missing_answers():
     plan = plan_field(field("Expected salary", required=True), BOOK)
     assert "answers.yaml" in plan.reason and "salary_expectation" in plan.reason
+
+
+def test_current_company_is_a_label_not_any_question_mentioning_it():
+    """Regression (real GitLab form): a Yes/No question about the current employer was filled
+    with the company name."""
+    from app.services.applications.classify import classify
+
+    for label in ("Current Company", "Current Company *", "Current employer name", "What is your current company?"):
+        assert classify(label).key == "current_company", label
+    for label in ("Current Title", "Current job title", "Present designation"):
+        assert classify(label).key == "current_title", label
+    question = ("Are you subject to any employment agreements and/or post-employment restrictions with your "
+                "current employer or any previous employer?")
+    assert classify(question).key != "current_company"
+    assert classify("Why do you want to leave your current role?").key != "current_title"
+    for label in ("Most recent employer", "Your current or most recent employer", "Previous company name"):
+        assert classify(label).key == "recent_company", label
+    assert classify(question).key != "recent_company"   # it also mentions "previous employer"

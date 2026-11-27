@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Run {{ run.id }} · {{ app_name }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('dashboard.logs') }}" class="small">&larr; Logs</a>
+<h1 class="h4 mt-2"><code>{{ run.task_name }}</code> <span class="badge text-bg-{{ {'SUCCESS': 'success', 'FAILED': 'danger'}.get(run.status, 'secondary') }}">{{ run.status }}</span></h1>
+<dl class="row small">
+  <dt class="col-sm-2">Started</dt><dd class="col-sm-10">{{ run.started_at|localtime }} IST</dd>
+  <dt class="col-sm-2">Finished</dt><dd class="col-sm-10">{{ run.finished_at|localtime }}{% if run.finished_at %} IST{% endif %}</dd>
+  <dt class="col-sm-2">Message</dt><dd class="col-sm-10">{{ run.message or '—' }}</dd>
+</dl>
+{% set tb = run.details.get('traceback') if run.details else None %}
+{% if tb %}<h2 class="h6">Error trace <span class="small text-body-secondary fw-normal">(redacted)</span></h2>
+<pre class="card card-body small bg-dark text-light" style="white-space: pre-wrap;">{{ tb }}</pre>{% endif %}
+<h2 class="h6">Details</h2>
+<pre class="card card-body small" style="white-space: pre-wrap;">{{ (run.details or {})|tojson(indent=2) }}</pre>
+{% endblock %}

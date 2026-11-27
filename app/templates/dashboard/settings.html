@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Configuration · {{ app_name }}{% endblock %}
+{% block content %}
+<h1 class="h3">Configuration</h1>
+<p class="small text-body-secondary">Read-only. Settings live in <code>config.yaml</code> (no secrets) and <code>.env</code> (secrets: shown only as set or missing).
+Edit the file, then restart the dashboard; scheduled runs read it fresh every time. Job preferences can be edited <a href="{{ url_for('dashboard.preferences') }}">here</a>.</p>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Setup checks <span class="badge text-bg-light border">{{ env }}</span></h2>
+      <ul class="list-unstyled small mb-0">
+        {% for c in checks %}
+        <li class="py-1 border-bottom">
+          <span class="badge {{ 'text-bg-success' if c.ok else 'text-bg-danger' }}">{{ 'OK' if c.ok else 'MISSING' }}</span> {{ c.name }}
+          {% if not c.ok and c.hint %}<div class="text-body-secondary ms-4">{{ c.hint }}</div>{% endif %}
+          {% for w in c.warnings %}<div class="text-warning-emphasis ms-4">{{ w }}</div>{% endfor %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div></div>
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Scheduled tasks</h2>
+      <table class="table table-sm small mb-0">
+        {% for t in schedule %}
+        <tr><td><code>{{ t.name }}</code></td><td>{% if t.installed %}{{ t.status }} · next {{ t.next_run }} · last {{ t.last_run }} {{ t.last_result }}{% else %}<span class="text-body-secondary">not installed</span>{% endif %}</td></tr>
+        {% else %}<tr><td class="text-body-secondary">Unavailable.</td></tr>{% endfor %}
+      </table>
+      <div class="small text-body-secondary mt-2"><code>python -m app.cli schedule-tasks --install</code> / <code>--uninstall</code></div>
+    </div></div>
+  </div>
+  <div class="col-lg-7">
+    {% for name, values in sections.items() %}
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6"><code>{{ name }}</code></h2>
+      <table class="table table-sm small mb-0">
+        {% for key, value in values.items() %}
+        <tr><td class="text-nowrap" style="width: 40%"><code>{{ key }}</code></td>
+            <td>{% if value is mapping %}<pre class="mb-0 small">{{ value|tojson(indent=2) }}</pre>{% elif value is iterable and value is not string %}{{ value|join(', ') }}{% else %}{{ value }}{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </div></div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

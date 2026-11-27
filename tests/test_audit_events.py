@@ -53,3 +53,18 @@ def test_task_runs_set_the_actor(session_factory):
     with record_execution(session_factory, "submit_approved"), session_scope(session_factory) as s:
         s.get(Job, 1).status = JobStatus.FAILED
     assert events(session_factory)[-1][3] == "submit_approved"
+
+
+def test_new_application_event_keeps_its_reason_even_with_autoflush(session_factory):
+    """Regression (live JOB-005): the attempt's first event had no reason because s.get() autoflushed it."""
+    from app.models import JobEvent
+
+    add_job(session_factory, 1, score=80)
+    with session_scope(session_factory) as s:
+        app = Application(job_id=1, attempt=1, status=ApplicationStatus.NEEDS_INPUT, url="u")
+        app._audit_reason = "prepared (attempt 1): NEEDS_INPUT"
+        s.add(app)
+        s.get(Job, 1)  # may autoflush
+    with session_scope(session_factory) as s:
+        ev = s.scalars(select(JobEvent).where(JobEvent.entity == "application")).one()
+        assert ev.reason == "prepared (attempt 1): NEEDS_INPUT"

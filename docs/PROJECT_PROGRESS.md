@@ -161,7 +161,26 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
       read-only. Approve/start/stop buttons come with the Phase 8 manual controls
 - [x] 617 tests passing; migration checked up/down/up on a copy of the real DB
 - [x] Live: monitor ran against the real inbox; no Zscaler confirmation yet, so JOB-012 stays UNVERIFIED
-## Phase 8 – Dashboard completion + Task Scheduler + end-to-end tests
+## Phase 8 – Dashboard completion + Task Scheduler + end-to-end tests (complete 2026-11-27)
+- [x] Overview: pipeline counts, "Needs you", schedule status, Run now / Stop for every scheduled command
+- [x] Manual execution controls: `TaskRunner` child processes (same CLI path as the scheduler), allow-list,
+      one browser/AI task at a time (also vs scheduled runs), PID + start-time check, safe Stop with recovery
+- [x] Approve on the dashboard (shared rules with email; must be the attempt shown; confirm box) and
+      "approve and submit now"; Prepare now
+- [x] Edit job preferences (rewrites only the preferences block of profile.yaml, backup, import)
+- [x] Configuration page (setup checks shared with `check-config`; secrets only set/missing) and Logs page
+      (task runs + detail with redacted traces, email-command audit, app.log tail); Shortlisted filter on Jobs
+- [x] `run-daily`, `run-replies` (steps continue after a failure; non-zero exit for Task Scheduler)
+- [x] `schedule-tasks --install/--uninstall/--run/--show-xml` (Task Scheduler XML via schtasks; windowless)
+- [x] End-to-end test of the full journey; 638 tests passing
+- [x] Live: every page rendered with real data; windowless run recorded; `run-daily --dry-run` against all
+      59 real boards (9167 postings, 17 matching) with the email preview
+- [x] Scheduled tasks installed by the user; verified live: `email-commands` (21:31) picked up a real
+      `APPLY JOB-005` reply on its own, queued it and prepared the GitLab form (NEEDS_INPUT, review emailed);
+      `monitor` succeeded; `daily-search` next at 09:00 IST
+- [x] Fixes from that live run: Yes/No questions mentioning the current/previous employer were classified as
+      the company field (now only short labels are); a new attempt's first audit entry lost its reason (autoflush)
+- [x] 640 tests passing
 
 ## Known issues / notes
 - Discovery only sees companies listed in `config/companies.yaml`. Coverage grows by adding boards.

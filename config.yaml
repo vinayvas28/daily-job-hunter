@@ -138,3 +138,12 @@ tracking:
   stale_task_hours: 6               # task runs still "RUNNING" after this are marked as crashed
   outbox_dir: data/private/outbox   # review/result emails that failed to send; retried by monitor-applications
   outbox_max_attempts: 5
+
+# Windows Task Scheduler (Phase 8): python -m app.cli schedule-tasks --install
+schedule:
+  task_folder: DailyJobHunter       # tasks appear under Task Scheduler Library > DailyJobHunter
+  daily_time: "09:00"               # computer's local time (India Standard Time on this PC)
+  daily_use_llm: false              # true = also write local-AI summaries (slow: minutes per job)
+  replies_every_minutes: 15         # read your emailed commands, prepare, submit approved
+  monitor_every_minutes: 60         # status monitoring + error recovery
+  max_run_minutes: 120              # Task Scheduler stops a run that takes longer

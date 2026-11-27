@@ -20,6 +20,7 @@ PAGE_SIZE = 50
 def index():
     show_inactive = request.args.get("inactive") == "1"
     priority = request.args.get("priority")
+    stage = request.args.get("stage") if request.args.get("stage") == "shortlisted" else None
     sort = request.args.get("sort", "score")
     page = max(request.args.get("page", 1, type=int), 1)
 
@@ -31,6 +32,8 @@ def index():
     )
     if not show_inactive:
         stmt = stmt.where(Job.is_active.is_(True))
+    if stage:  # shortlisted for (and usually emailed in) a daily email
+        stmt = stmt.where(Job.shortlisted_at.is_not(None))
     if priority in {"primary", "secondary"}:
         stmt = stmt.where(Job.role_priority == priority)
     if sort == "score":
@@ -44,7 +47,7 @@ def index():
         rows = db.execute(stmt.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)).all()
         return render_template(
             "jobs/index.html", rows=rows, total=total, page=page, page_size=PAGE_SIZE,
-            show_inactive=show_inactive, priority=priority, sort=sort,
+            show_inactive=show_inactive, priority=priority, sort=sort, stage=stage,
         )
 
 

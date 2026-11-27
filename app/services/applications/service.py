@@ -153,10 +153,13 @@ class ApplicationPreparer:
                               screenshots=result.screenshots, notes=notes, error=result.error,
                               blocker=f"{result.blocker.kind}: {result.blocker.detail}"[:300] if result.blocker else None,
                               prepared_at=self.now())
-            s.add(app)
             why = f"prepared (attempt {attempt}): {app_status}" + (f" - {result.error or (result.blocker.detail if result.blocker else '')}" if result.error or result.blocker else "")
-            set_status(s.get(Job, job_id), job_status, why)
+            if needs:
+                why += f" - {len(needs)} question(s) need your answers"
+            # The reason must be attached BEFORE anything can flush the new row (s.get may autoflush).
             app._audit_reason = why
+            s.add(app)
+            set_status(s.get(Job, job_id), job_status, why)
             s.flush()
             app_id = app.id
 

@@ -51,6 +51,7 @@ def create_app(settings: Settings | None = None) -> Flask:
 
     from app.routes.applications import bp as applications_bp
     from app.routes.auth import bp as auth_bp
+    from app.routes.control import bp as control_bp
     from app.routes.dashboard import bp as dashboard_bp
     from app.routes.jobs import bp as jobs_bp
 
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> Flask:
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(jobs_bp)
     app.register_blueprint(applications_bp)
+    app.register_blueprint(control_bp)
 
     from app.template_filters import make_localtime, safe_url
 

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_tasks.html" import task_control %}
+{% block title %}{{ task.label }} · {{ app_name }}{% endblock %}
+{% block content %}
+{% if info and info.running %}<meta http-equiv="refresh" content="5">{% endif %}
+<a href="{{ url_for('dashboard.index') }}" class="small">&larr; Overview</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-2">
+  <h1 class="h4 mb-0">{{ task.label }}</h1>
+  <div>{{ task_control(task.key, task, info, url_for('control.output', key=task.key)) }}</div>
+</div>
+<p class="small text-body-secondary">{{ task.help }} Command: <code>python -m app.cli {{ task.args|join(' ') }}</code>.
+{% if info %}Started {{ info.started|localtime }} IST · {{ 'running (refreshes every 5 s)' if info.running else 'finished' }}.{% endif %}</p>
+<pre class="card card-body small bg-dark text-light" style="min-height: 12rem; white-space: pre-wrap;">{{ tail or 'No output yet.' }}</pre>
+<div class="small text-body-secondary">The full record of each step is under <a href="{{ url_for('dashboard.logs') }}">Logs</a>.</div>
+{% endblock %}

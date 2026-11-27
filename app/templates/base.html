@@ -21,6 +21,8 @@
           <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'dashboard.profile' }}" href="{{ url_for('dashboard.profile') }}">Profile</a></li>
           <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint and request.endpoint.startswith('jobs.') }}" href="{{ url_for('jobs.index') }}">Jobs</a></li>
           <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint and request.endpoint.startswith('applications.') }}" href="{{ url_for('applications.index') }}">Applications</a></li>
+          <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint in ('dashboard.logs', 'dashboard.log_detail') }}" href="{{ url_for('dashboard.logs') }}">Logs</a></li>
+          <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'dashboard.settings_page' }}" href="{{ url_for('dashboard.settings_page') }}">Configuration</a></li>
         </ul>
         <form method="post" action="{{ url_for('auth.logout') }}" class="d-flex">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

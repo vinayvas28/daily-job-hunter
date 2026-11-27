@@ -48,11 +48,18 @@ _RULES: list[tuple[str | None, str, re.Pattern[str]]] = [(k, c, re.compile(p, re
                                                    r"legally (eligible|authori[sz]ed|permitted)|eligib\w* to work|work permit|visa)"),
     ("willing_to_relocate", Category.ANSWERS, r"\brelocat"),
     ("how_did_you_hear", Category.ANSWERS, r"\b(how did you (hear|find|learn)|where did you (hear|find)|referr(al|ed) source|source of (application|referral))"),
-    # Employment (most recent before current: "current or most recent employer" is the most recent one)
-    ("recent_company", Category.PROFILE, r"\b(most recent|previous|last) (company|employer)"),
-    ("recent_title", Category.PROFILE, r"\b(most recent|previous|last) (job )?(title|position|role)"),
-    ("current_company", Category.ANSWERS, r"\b(current|present) (company|employer|organi[sz]ation)"),
-    ("current_title", Category.ANSWERS, r"\b(current|present) (job )?(title|position|role|designation)"),
+    # Employment (most recent before current: "current or most recent employer" is the most recent one).
+    # Only SHORT field labels ("Current Company", "Most recent employer name"): a question that merely
+    # mentions an employer ("Are you subject to any employment agreements ... with your current employer
+    # or any previous employer?", real GitLab form 2026-11-27) is not that field -> custom_answers.
+    ("recent_company", Category.PROFILE,
+     r"^(what (is|was) )?(your )?((current|present) or )?(most recent|previous|last) (company|employer|organi[sz]ation)( name)?\s*\??$"),
+    ("recent_title", Category.PROFILE,
+     r"^(what (is|was) )?(your )?((current|present) or )?(most recent|previous|last) (job )?(title|position|role|designation)\s*\??$"),
+    ("current_company", Category.ANSWERS,
+     r"^(what is )?(your )?(current|present) (company|employer|organi[sz]ation)( name)?\s*\??$"),
+    ("current_title", Category.ANSWERS,
+     r"^(what is )?(your )?(current|present) (job )?(title|position|role|designation)\s*\??$"),
     # Documents and links
     ("resume", Category.PROFILE, r"\b(resume|résumé|\bcv\b|curriculum vitae)"),
     (None, Category.UNKNOWN, r"\bcover letter"),

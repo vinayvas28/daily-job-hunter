@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% from "_tasks.html" import task_control %}
 {% block title %}{{ job.public_id }} application · {{ app_name }}{% endblock %}
 {% block content %}
+{% set here = url_for('applications.detail', job_id=job.id) %}
 {% set badge = {'APPLIED': 'text-bg-success', 'AWAITING_APPROVAL': 'text-bg-primary', 'APPROVED': 'text-bg-primary',
                 'MANUAL_ACTION_REQUIRED': 'text-bg-warning', 'UNVERIFIED': 'text-bg-warning', 'NEEDS_INPUT': 'text-bg-warning',
                 'FAILED': 'text-bg-danger', 'SUPERSEDED': 'text-bg-secondary', 'IN_PROGRESS': 'text-bg-info',
@@ -24,6 +26,48 @@
   Submit was clicked once but no confirmation was seen, so this is <strong>not</strong> marked as applied and will
   <strong>not</strong> be resubmitted. <code>monitor-applications</code> looks for the employer's confirmation email.
   If you applied yourself or saw the confirmation: <code>python -m app.cli record-manual-application {{ job.public_id }} --evidence "…"</code>
+</div>
+{% endif %}
+
+{% set latest = h.latest %}
+{% if latest and latest.status == 'AWAITING_APPROVAL' %}
+<div class="card border-primary mb-3"><div class="card-body">
+  <h2 class="h5">Review and approve <span class="small text-body-secondary fw-normal">attempt {{ latest.attempt }}, prepared {{ latest.prepared_at|localtime }} IST</span></h2>
+  <p class="small mb-2">The form is filled in and was <strong>not</strong> submitted (it stopped before "{{ latest.submit_label }}").
+  Check every value. Before submitting, the form is filled again and compared with exactly this; if anything differs, nothing is sent and you get a new review.</p>
+  <div class="table-responsive"><table class="table table-sm small">
+    <thead><tr><th>Field</th><th>Value</th><th>From</th></tr></thead>
+    {% for f in latest.fields if f.action in ('FILL', 'SELECT', 'UPLOAD', 'CHECK') %}
+    <tr><td>{{ f.label }}</td><td>{{ f.shown or f.value }}</td><td class="text-body-secondary">{{ f.source }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% if latest.consent_items %}
+  <div class="small fw-semibold">Declarations: approving means you make these, and they get ticked:</div>
+  <ul class="small">{% for c in latest.consent_items %}<li>{{ c }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if latest.screenshots %}<div class="small mb-2">Screenshots:
+    {% for s in latest.screenshots %}<a class="ms-1" href="{{ url_for('applications.screenshot', job_id=job.id, application_id=latest.id, index=loop.index0) }}" target="_blank" rel="noopener">{{ loop.index }}</a>{% endfor %}</div>{% endif %}
+  <form method="post" action="{{ url_for('applications.approve', job_id=job.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="application_id" value="{{ latest.id }}">
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="checkbox" name="confirm" value="yes" id="confirm" required>
+      <label class="form-check-label small" for="confirm">I checked every value above{% if latest.consent_items %} and I make the declarations listed{% endif %}.</label>
+    </div>
+    <button class="btn btn-primary btn-sm" type="submit" name="submit_now" value="yes" {{ 'disabled' if not submission_enabled }}>Approve and submit now</button>
+    <button class="btn btn-outline-primary btn-sm" type="submit" name="submit_now" value="no">Approve (submit on the next run)</button>
+  </form>
+</div></div>
+{% elif latest and latest.status in ('APPROVED', 'SUBMITTING') %}
+<div class="alert alert-info small d-flex justify-content-between align-items-center gap-2">
+  <div>Approved {{ latest.approved_at|localtime }} IST. Submission {{ 'is running now' if latest.status == 'SUBMITTING' else 'is pending' }}.</div>
+  {% if latest.status == 'APPROVED' and submission_enabled %}{{ task_control('submit', {'label': 'Submit now', 'help': ''}, runs.get('submit'), here) }}{% endif %}
+</div>
+{% elif job.status == 'APPLICATION_REQUESTED' or (latest and latest.status == 'NEEDS_INPUT') %}
+<div class="alert alert-light border small d-flex justify-content-between align-items-center gap-2">
+  <div>{% if latest and latest.status == 'NEEDS_INPUT' %}Waiting for your answers in <code>data/private/answers.yaml</code>: {{ latest.needs_input|map(attribute='label')|join('; ') }}. Save the file, then prepare again.
+       {% else %}Queued for preparation.{% endif %}</div>
+  {{ task_control('prepare', {'label': 'Prepare now', 'help': ''}, runs.get('prepare'), here) }}
 </div>
 {% endif %}
 

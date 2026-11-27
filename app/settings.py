@@ -228,6 +228,18 @@ class TrackingSection(BaseModel):
     outbox_max_attempts: int = Field(default=5, ge=1, le=50)
 
 
+class ScheduleSection(BaseModel):
+    """Windows Task Scheduler (Phase 8). Times are the computer's local time (IST here)."""
+
+    model_config = ConfigDict(extra="forbid")
+    task_folder: str = Field(default="DailyJobHunter", pattern=r"^[A-Za-z0-9_-]+$")
+    daily_time: str = Field(default="09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    daily_use_llm: bool = False        # local AI text is slow here; scores alone are enough for the email
+    replies_every_minutes: int = Field(default=15, ge=5, le=720)
+    monitor_every_minutes: int = Field(default=60, ge=15, le=1440)
+    max_run_minutes: int = Field(default=120, ge=10, le=720)  # Task Scheduler stops a run after this
+
+
 class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     app: AppSection = AppSection()
@@ -239,6 +251,7 @@ class AppConfig(BaseModel):
     commands: CommandsSection = CommandsSection()
     applications: ApplicationsSection = ApplicationsSection()
     tracking: TrackingSection = TrackingSection()
+    schedule: ScheduleSection = ScheduleSection()
 
 
 def load_app_config(path: Path) -> AppConfig:

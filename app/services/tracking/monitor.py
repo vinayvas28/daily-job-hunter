@@ -155,8 +155,13 @@ class ApplicationMonitor:
         at = s.scalars(q.order_by(JobEvent.id.desc())).first()
         return _utc(at) if at else None
 
-    def _interrupted_submissions(self) -> list[str]:
-        cutoff = self.now() - timedelta(minutes=self.cfg.stale_in_progress_minutes)
+    def recover_now(self) -> tuple[list[str], list[str]]:
+        """After a run was stopped on purpose: apply the recovery rules without the waiting period."""
+        return self._interrupted_submissions(min_age_minutes=0), self._requeue_stuck_preparations(min_age_minutes=0)
+
+    def _interrupted_submissions(self, min_age_minutes: int | None = None) -> list[str]:
+        age = self.cfg.stale_in_progress_minutes if min_age_minutes is None else min_age_minutes
+        cutoff = self.now() - timedelta(minutes=age)
         done = []
         with session_scope(self.session_factory) as s:
             for app, job in s.execute(select(Application, Job).join(Job, Job.id == Application.job_id)
@@ -172,8 +177,9 @@ class ApplicationMonitor:
                 done.append(job.public_id)
         return done
 
-    def _requeue_stuck_preparations(self) -> list[str]:
-        cutoff = self.now() - timedelta(minutes=self.cfg.stale_in_progress_minutes)
+    def _requeue_stuck_preparations(self, min_age_minutes: int | None = None) -> list[str]:
+        age = self.cfg.stale_in_progress_minutes if min_age_minutes is None else min_age_minutes
+        cutoff = self.now() - timedelta(minutes=age)
         done = []
         with session_scope(self.session_factory) as s:
             for job in s.scalars(select(Job).where(Job.status == JobStatus.IN_PROGRESS)):

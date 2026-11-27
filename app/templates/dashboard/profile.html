@@ -30,7 +30,7 @@
     {% if pref %}
     <div class="card">
       <div class="card-body">
-        <h2 class="h6">Job preferences</h2>
+        <h2 class="h6 d-flex justify-content-between">Job preferences <a class="btn btn-sm btn-outline-primary" href="{{ url_for('dashboard.preferences') }}">Edit</a></h2>
         <div class="small mb-2">Experience: {{ pref.min_experience_years }}–{{ pref.max_experience_years }} yrs (consider up to {{ pref.hard_max_experience_years }})</div>
         <div class="small mb-2">Remote: {{ 'Yes, if eligible from ' ~ pref.remote_eligibility_country if pref.remote_allowed else 'No' }}</div>
         <div class="small fw-semibold mt-3">Primary roles</div>

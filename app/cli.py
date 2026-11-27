@@ -439,10 +439,9 @@ def check_consistency(obj: Context, job: str, runs: int, sampled: bool) -> None:
 
 # ---------------------------------------------------------------- Gmail (Phase 4)
 def _token_store(settings: Settings):
-    from app.services.email import FileTokenStore, KeyringTokenStore
+    from app.services.health import token_store
 
-    g = settings.app_config.gmail
-    return KeyringTokenStore() if g.token_store == "keyring" else FileTokenStore(settings.project_root / g.token_path)
+    return token_store(settings)
 
 
 def _gmail_sender(settings: Settings):
@@ -870,6 +869,94 @@ def record_manual(obj: Context, job_ref: str, evidence: str, reference: str | No
     click.echo(f"{ref} recorded as APPLIED (evidence: {evidence}).")
 
 
+def _run_steps(ctx: click.Context, steps: list[tuple[str, object, dict]]) -> None:
+    """Run commands one after another; a failing step is reported and the next still runs.
+    Exits non-zero if any step failed, so Task Scheduler's "Last Run Result" shows it."""
+    failed = []
+    for label, command, params in steps:
+        click.echo(f"== {label}")
+        try:
+            ctx.invoke(command, **params)
+        except click.ClickException as exc:
+            failed.append(label)
+            click.echo(f"   failed: {exc.format_message()}")
+        except Exception as exc:  # noqa: BLE001 - keep going; the step's own run log has the traceback
+            failed.append(label)
+            logger.exception("Step %s failed", label)
+            click.echo(f"   failed: {type(exc).__name__}: {exc}")
+    if failed:
+        raise click.ClickException("Failed step(s): " + ", ".join(failed))
+
+
+@cli.command("schedule-tasks")
+@click.option("--install", "action", flag_value="install", help="Create/update the three scheduled tasks.")
+@click.option("--uninstall", "action", flag_value="uninstall", help="Remove them.")
+@click.option("--show-xml", "action", flag_value="xml", help="Print the task definitions; change nothing.")
+@click.option("--run", "run_name", type=click.Choice(["daily-search", "email-commands", "monitor"]),
+              help="Start one task now through Task Scheduler (tests the real setup).")
+@click.pass_obj
+def schedule_tasks(obj: Context, action: str | None, run_name: str | None) -> None:
+    """Windows Task Scheduler: status (default), --install, --uninstall, --show-xml, --run NAME."""
+    from datetime import datetime
+
+    from app.services import scheduler
+
+    s = obj.settings
+    try:
+        if action == "xml":
+            for spec in scheduler.task_specs(s):
+                click.echo(f"---- {scheduler.full_name(s, spec)}")
+                click.echo(scheduler.task_xml(s, spec, datetime.now()))
+            return
+        if action == "install":
+            for name in scheduler.install(s, s.project_root / "data" / "private" / "tmp"):
+                click.echo(f"installed {name}")
+        elif action == "uninstall":
+            removed = scheduler.uninstall(s)
+            click.echo("\n".join(f"removed {n}" for n in removed) or "No tasks were installed.")
+            return
+        if run_name:
+            scheduler.run_now(s, run_name)
+            click.echo(f"started {run_name}; see the dashboard's Logs page or show-commands for the result")
+    except scheduler.SchedulerError as exc:
+        raise click.ClickException(str(exc)) from exc
+    for t in scheduler.status(s):
+        if not t.installed:
+            click.echo(f"  {t.name:15} not installed  (python -m app.cli schedule-tasks --install)")
+        else:
+            click.echo(f"  {t.name:15} {t.status:8} next: {t.next_run:22} last: {t.last_run} {t.last_result}")
+
+
+@cli.command("run-daily")
+@click.option("--dry-run", is_flag=True, help="Discover and preview without saving or emailing.")
+@click.pass_context
+def run_daily(ctx: click.Context, dry_run: bool) -> None:
+    """Scheduled 09:00: discover jobs, score them, email the daily shortlist."""
+    use_llm = ctx.obj.settings.app_config.schedule.daily_use_llm
+    _run_steps(ctx, [
+        ("Discover jobs", discover_jobs, {"tokens": (), "dry_run": dry_run}),
+        ("Analyse jobs", analyse_jobs, {"jobs": (), "limit": None, "force": False, "no_llm": not use_llm,
+                                        "dry_run": dry_run}),
+        ("Send the daily email", send_daily_digest, {"dry_run": dry_run}),
+    ])
+
+
+@cli.command("run-replies")
+@click.option("--dry-run", is_flag=True, help="Only read and decide; record, prepare and submit nothing.")
+@click.pass_context
+def run_replies(ctx: click.Context, dry_run: bool) -> None:
+    """Scheduled every 15 min: act on your emailed commands, prepare requested applications,
+    submit the ones you approved (each re-checked first)."""
+    steps = [("Process your replies", process_replies, {"dry_run": dry_run})]
+    if not dry_run:
+        steps.append(("Prepare requested applications", prepare_applications,
+                      {"jobs": (), "headed": False, "no_email": False}))
+        if ctx.obj.settings.app_config.applications.submission_enabled:
+            steps.append(("Submit approved applications", submit_approved,
+                          {"dry_run": False, "headed": False, "no_email": False}))
+    _run_steps(ctx, steps)
+
+
 @cli.command("set-dashboard-password")
 @click.password_option("--password", prompt="New dashboard password", confirmation_prompt=True)
 @click.pass_obj
@@ -900,48 +987,26 @@ def generate_secret_key(obj: Context, force: bool) -> None:
 @click.pass_obj
 def check_config(obj: Context) -> None:
     """Report what is configured and what is still missing."""
-    s = obj.settings
-    ok = lambda b: click.style("OK     ", fg="green") if b else click.style("MISSING", fg="red")  # noqa: E731
-    click.echo(f"Environment:        {s.env}")
-    click.echo(f"[{ok((s.project_root / '.env').exists())}] .env file")
-    click.echo(f"[{ok(s.secret_key not in INSECURE_SECRET_KEYS and len(s.secret_key) >= 32)}] FLASK_SECRET_KEY")
-    click.echo(f"[{ok(bool(s.dashboard_password_hash))}] DASHBOARD_PASSWORD_HASH")
-    click.echo(f"[{ok(bool(s.authorised_email))}] AUTHORISED_EMAIL (digest recipient)")
-    g = s.app_config.gmail
-    click.echo(f"[{ok((s.project_root / g.client_secret_path).exists())}] Gmail OAuth client file ({g.client_secret_path})")
-    try:
-        authorised = _token_store(s).load() is not None
-    except Exception:  # noqa: BLE001 - keyring backend problems shouldn't break the report
-        authorised = False
-    click.echo(f"[{ok(authorised)}] Gmail authorisation" + ("" if authorised else "  -> run: python -m app.cli gmail-auth"))
-    analysis = s.app_config.analysis
-    if analysis.provider == "ollama":
-        from app.services.ai_analysis import AnalysisRetryable
-        from app.services.ai_analysis.ollama_client import OllamaAnalyzer
+    from app.services.health import config_checks
 
-        try:
-            installed = OllamaAnalyzer(analysis.ollama).installed_models()
-            running = True
-        except AnalysisRetryable:
-            installed, running = [], False
-        click.echo(f"[{ok(running)}] Ollama server at {analysis.ollama.base_url}"
-                   + ("" if running else "  -> start the Ollama app"))
-        has_model = analysis.ollama.model in installed or f"{analysis.ollama.model}:latest" in installed
-        click.echo(f"[{ok(has_model)}] Model {analysis.ollama.model}"
-                   + ("" if has_model or not running else f"  -> run: ollama pull {analysis.ollama.model}"))
-    else:
-        click.echo(f"[{ok(bool(s.anthropic_api_key))}] ANTHROPIC_API_KEY (provider is anthropic)")
-    click.echo(f"[{ok(s.profile_path.exists())}] Profile file ({s.profile_path.relative_to(s.project_root) if s.profile_path.is_relative_to(s.project_root) else s.profile_path})")
-    if s.profile_path.exists():
-        try:
-            data = load_profile_file(s.profile_path)
-            for warning in check_profile(data, s.project_root).warnings:
-                click.secho(f"          WARNING: {warning}", fg="yellow")
-        except ProfileError as exc:
-            click.secho(f"          ERROR: {exc}", fg="red")
+    click.echo(f"Environment:        {obj.settings.env}")
+    for c in config_checks(obj.settings):
+        status = click.style("OK     ", fg="green") if c.ok else click.style("MISSING", fg="red")
+        click.echo(f"[{status}] {c.name}" + ("" if c.ok or not c.hint else f"  -> {c.hint}"))
+        for w in c.warnings:
+            click.secho(f"          {'' if w.startswith('ERROR') else 'WARNING: '}{w}",
+                        fg="red" if w.startswith("ERROR") else "yellow")
 
 
 def main() -> None:
+    # Scheduled tasks run windowless (pythonw.exe): there is no console, so print to nowhere.
+    # Everything that matters is in logs/app.log and the execution history.
+    import os
+
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     try:
         cli(standalone_mode=True)
     except Exception:  # pragma: no cover - last-resort guard for scheduled runs

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Job preferences · {{ app_name }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('dashboard.profile') }}" class="small">&larr; Profile</a>
+<h1 class="h3 mt-2">Job preferences</h1>
+<p class="small text-body-secondary">Saved into the <code>preferences:</code> section of <code>{{ path.name }}</code> (the rest of the file is not touched;
+a backup is kept as <code>{{ path.name }}.bak</code>) and imported right away. Changes apply from the next job search.</p>
+
+<form method="post" class="card"><div class="card-body">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="row g-3">
+    <div class="col-md-6">
+      <label class="form-label fw-semibold" for="primary_roles">Primary roles <span class="text-body-secondary fw-normal small">(one per line, most wanted first)</span></label>
+      <textarea class="form-control" id="primary_roles" name="primary_roles" rows="8" required>{{ form.primary_roles|join('\n') }}</textarea>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label fw-semibold" for="secondary_roles">Secondary roles</label>
+      <textarea class="form-control" id="secondary_roles" name="secondary_roles" rows="8">{{ form.secondary_roles|join('\n') }}</textarea>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label fw-semibold" for="locations">Preferred locations <span class="text-body-secondary fw-normal small">(ranked)</span></label>
+      <textarea class="form-control" id="locations" name="locations" rows="6">{{ form.locations|join('\n') }}</textarea>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label fw-semibold" for="excluded_title_keywords">Skip titles containing</label>
+      <textarea class="form-control" id="excluded_title_keywords" name="excluded_title_keywords" rows="6">{{ form.excluded_title_keywords|join('\n') }}</textarea>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="min_experience_years">Experience from (years)</label>
+      <input class="form-control" type="number" step="0.5" min="0" max="40" id="min_experience_years" name="min_experience_years" value="{{ form.min_experience_years }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="max_experience_years">to (years)</label>
+      <input class="form-control" type="number" step="0.5" min="0" max="40" id="max_experience_years" name="max_experience_years" value="{{ form.max_experience_years }}">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="hard_max_experience_years">Still consider up to</label>
+      <input class="form-control" type="number" step="0.5" min="0" max="40" id="hard_max_experience_years" name="hard_max_experience_years" value="{{ form.hard_max_experience_years }}">
+    </div>
+    <div class="col-md-6">
+      <div class="form-label fw-semibold">Seniority levels</div>
+      {% for s in seniority %}
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="checkbox" id="seniority_{{ s }}" name="seniority_{{ s }}" {{ 'checked' if s in form.seniority_levels }}>
+        <label class="form-check-label" for="seniority_{{ s }}">{{ s }}</label>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="col-md-6">
+      <div class="form-check mt-4">
+        <input class="form-check-input" type="checkbox" id="remote_allowed" name="remote_allowed" {{ 'checked' if form.remote_allowed }}>
+        <label class="form-check-label" for="remote_allowed">Remote jobs, if open to applicants in</label>
+      </div>
+      <input class="form-control mt-1" id="remote_eligibility_country" name="remote_eligibility_country" value="{{ form.remote_eligibility_country }}" aria-label="Remote eligibility country">
+    </div>
+  </div>
+  <div class="mt-4 d-flex gap-2">
+    <button class="btn btn-primary" type="submit">Save preferences</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('dashboard.profile') }}">Cancel</a>
+  </div>
+</div></form>
+{% endblock %}

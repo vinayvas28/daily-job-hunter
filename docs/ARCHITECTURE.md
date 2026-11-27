@@ -256,6 +256,41 @@ emails don't use it, because they already retry without duplicates.
 | Job IN_PROGRESS, no attempt waiting for input, no change for 2 h | last job_event | back to APPLICATION_REQUESTED |
 | Notification email failed | outbox file | resent; given up after 5 tries |
 
+## Dashboard, controls and scheduling (Phase 8)
+
+```
+Task Scheduler (as you, signed in)          Dashboard (waitress, 127.0.0.1, login + CSRF)
+  daily-search   -> pythonw -m app.cli run-daily            Run now / Stop -> TaskRunner -> same CLI command
+  email-commands -> pythonw -m app.cli run-replies                             (child process, own log)
+  monitor        -> pythonw -m app.cli monitor-applications  Approve -> approval.approve(via="dashboard")
+                         |                                     Preferences -> profile.yaml block -> import
+                         v
+              execution_logs + job_events (one history for scheduled, dashboard and terminal runs)
+```
+
+- **One code path.** The dashboard never runs business logic in the web server. It starts the same CLI
+  command the scheduler runs, as a child process (`app/services/task_runner.py`). Runs keep going if the
+  page is closed, and Stop ends the whole process tree, including Chromium.
+- **Allow-list and guards.** Only the commands in `TASKS` can be started (POST + CSRF). A browser or
+  local-AI task is refused while another runs: in-app, or seen as RUNNING in `execution_logs` from a
+  scheduled run. A PID is trusted only with its recorded process start time.
+- **Stopping safely.** The stopped run's log row is closed as "stopped by you". Then
+  `ApplicationMonitor.recover_now()` re-queues an interrupted preparation and marks an interrupted
+  submission UNVERIFIED, which is never retried.
+- **Approval is shared.** `services/applications/approval.py` holds the rules for both channels.
+  Email requires that the review email was delivered and the reply came after it. The dashboard
+  requires the attempt id you were shown, so a newer attempt can't be approved unseen. Neither submits
+  directly: submission always re-fills and compares first.
+- **Preferences.** Only the `preferences:` block of `profile.yaml` is rewritten. The whole file is
+  validated first, a `.bak` is kept, the file is re-read (and restored on any problem), then imported.
+- **Scheduling via XML** (`services/scheduler.py`): InteractiveToken (no stored password; Credential
+  Manager reachable), StartWhenAvailable (catch up after sleep), IgnoreNew (no overlap), a time limit,
+  and pythonw.exe (no console window). The first daily start is the next 09:00, so installing in the
+  evening doesn't trigger a "missed" run.
+- **End-to-end test** (`tests/test_end_to_end.py`): fixture job boards -> discovery -> scoring -> digest
+  -> APPLY reply -> real Chromium on a local demo form -> review -> APPROVE reply -> verified submission
+  -> result email -> monitoring -> the full audit trail. Only Gmail and the job boards are faked.
+
 ## Data model (Phase 1)
 
 ```

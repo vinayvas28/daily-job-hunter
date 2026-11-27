@@ -1,59 +1,122 @@
 {% extends "base.html" %}
+{% from "_tasks.html" import task_control %}
 {% block title %}Overview · {{ app_name }}{% endblock %}
 {% block content %}
-<h1 class="h3 mb-4">Overview</h1>
+{% set running = runs.values()|selectattr('running')|list %}
+{% if running %}<meta http-equiv="refresh" content="10">{% endif %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <h1 class="h3 mb-0">Overview</h1>
+  {% if not submission_enabled %}<span class="badge text-bg-warning">Submission switched off in config.yaml</span>{% endif %}
+</div>
+
+{# ---- pipeline at a glance #}
+<div class="row g-3 mb-4">
+  {% set c = counts %}
+  {% for label, value, link in [
+      ('Open matching jobs', active_jobs, url_for('jobs.index')),
+      ('Shortlisted / emailed', c.get('SHORTLISTED', 0) + c.get('EMAILED', 0), url_for('jobs.index', stage='shortlisted')),
+      ('In progress', c.get('APPLICATION_REQUESTED', 0) + c.get('IN_PROGRESS', 0) + c.get('AWAITING_APPROVAL', 0), url_for('applications.index', group='active')),
+      ('Applied (verified)', c.get('APPLIED', 0), url_for('applications.index', group='applied')),
+  ] %}
+  <div class="col-6 col-lg-3">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-body-secondary small">{{ label }}</div>
+      <div class="fs-4 fw-semibold"><a class="text-decoration-none" href="{{ link }}">{{ value }}</a></div>
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
 
 <div class="row g-3 mb-4">
-  <div class="col-md-4">
+  {# ---- what needs the user #}
+  <div class="col-lg-7">
     <div class="card h-100">
       <div class="card-body">
-        <div class="text-body-secondary small">Candidate profile</div>
-        {% if profile %}
-          <div class="fs-5 fw-semibold">Loaded</div>
-          <div class="small">{{ profile.skills|length }} skills · {{ profile.preferences.target_roles|length if profile.preferences else 0 }} target roles</div>
-        {% else %}
-          <div class="fs-5 fw-semibold text-danger">Not imported</div>
-          <div class="small">Run <code>python -m app.cli import-profile</code></div>
-        {% endif %}
+        <h2 class="h6">Needs you</h2>
+        {% if not needs_you %}<div class="small text-body-secondary">Nothing right now.</div>{% endif %}
+        <ul class="list-unstyled small mb-0">
+        {% for job, app in needs_you %}
+          <li class="border-bottom py-2 d-flex justify-content-between gap-2">
+            <div><a href="{{ url_for('applications.detail', job_id=job.id) }}">{{ job.public_id }}</a> {{ job.title }} · <span class="text-body-secondary">{{ job.company }}</span></div>
+            <div class="text-end text-nowrap">
+              {% if job.status == 'AWAITING_APPROVAL' %}<span class="badge text-bg-primary">review &amp; approve</span>
+              {% elif app and app.status == 'NEEDS_INPUT' %}<span class="badge text-bg-warning">answers needed</span>
+              {% elif app and app.status == 'UNVERIFIED' %}<span class="badge text-bg-warning">check your inbox</span>
+              {% elif job.status == 'MANUAL_ACTION_REQUIRED' %}<span class="badge text-bg-warning">apply yourself</span>
+              {% else %}<span class="badge text-bg-danger">{{ job.status|replace('_', ' ')|lower }}</span>{% endif %}
+            </div>
+          </li>
+        {% endfor %}
+        </ul>
       </div>
     </div>
   </div>
-  <div class="col-md-4">
+
+  {# ---- schedule #}
+  <div class="col-lg-5">
     <div class="card h-100">
       <div class="card-body">
-        <div class="text-body-secondary small">Resume</div>
-        {% if resume_present %}
-          <div class="fs-5 fw-semibold text-success">Found</div>
-        {% else %}
-          <div class="fs-5 fw-semibold text-danger">Missing</div>
-          <div class="small">Place your PDF at the <code>resume_path</code> in your profile.</div>
+        <h2 class="h6">Schedule <span class="small text-body-secondary fw-normal">(Windows Task Scheduler)</span></h2>
+        {% if not schedule or not (schedule|selectattr('installed')|list) %}
+          <div class="small text-warning-emphasis">Not installed. Run <code>python -m app.cli schedule-tasks --install</code></div>
         {% endif %}
-      </div>
-    </div>
-  </div>
-  <div class="col-md-4">
-    <div class="card h-100">
-      <div class="card-body">
-        <div class="text-body-secondary small">Open matching jobs</div>
-        <div class="fs-5 fw-semibold"><a href="{{ url_for('jobs.index') }}">{{ active_jobs }}</a></div>
+        <table class="table table-sm small mb-0">
+          {% for t in schedule %}
+          <tr><td><code>{{ t.name }}</code></td>
+              {% if t.installed %}<td>next {{ t.next_run }}</td><td class="text-body-secondary">{{ t.last_result }}</td>
+              {% else %}<td colspan="2" class="text-body-secondary">not installed</td>{% endif %}</tr>
+          {% endfor %}
+        </table>
+        <div class="small text-body-secondary mt-2">Runs while you're signed in; a run missed during sleep starts when the laptop wakes.</div>
       </div>
     </div>
   </div>
 </div>
 
-<h2 class="h5">Recent runs</h2>
+{# ---- manual controls #}
+<div class="card mb-4">
+  <div class="card-body">
+    <h2 class="h6">Run now</h2>
+    <div class="small text-body-secondary mb-2">The same commands the schedule runs. Browser and AI tasks run one at a time (this laptop has little free memory).</div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      {% for key, task in tasks.items() %}
+        <div>{{ task_control(key, task, runs.get(key), url_for('dashboard.index')) }}</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="card h-100"><div class="card-body small">
+      <div class="text-body-secondary">Candidate profile</div>
+      {% if profile %}<div class="fw-semibold">Loaded · {{ profile.skills|length }} skills · {{ profile.preferences.target_roles|length if profile.preferences else 0 }} target roles</div>
+        <a href="{{ url_for('dashboard.preferences') }}">Edit job preferences</a>
+      {% else %}<div class="fw-semibold text-danger">Not imported</div> Run <code>python -m app.cli import-profile</code>{% endif %}
+    </div></div>
+  </div>
+  <div class="col-md-6">
+    <div class="card h-100"><div class="card-body small">
+      <div class="text-body-secondary">Resume</div>
+      {% if resume_present %}<div class="fw-semibold text-success">Found</div>{% else %}<div class="fw-semibold text-danger">Missing</div>
+        Place your PDF at the <code>resume_path</code> in your profile.{% endif %}
+    </div></div>
+  </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-end"><h2 class="h5">Recent runs</h2><a class="small" href="{{ url_for('dashboard.logs') }}">All logs</a></div>
 <div class="card">
   {% if recent_runs %}
   <div class="table-responsive">
-    <table class="table table-sm mb-0 align-middle">
+    <table class="table table-sm mb-0 align-middle small">
       <thead><tr><th>Task</th><th>Status</th><th>Started (IST)</th><th>Message</th></tr></thead>
       <tbody>
       {% for run in recent_runs %}
         <tr>
-          <td><code>{{ run.task_name }}</code></td>
+          <td><a href="{{ url_for('dashboard.log_detail', run_id=run.id) }}"><code>{{ run.task_name }}</code></a></td>
           <td><span class="badge text-bg-{{ {'SUCCESS': 'success', 'FAILED': 'danger'}.get(run.status, 'secondary') }}">{{ run.status }}</span></td>
           <td class="text-nowrap">{{ run.started_at|localtime }}</td>
-          <td class="small">{{ run.message or '' }}</td>
+          <td>{{ (run.message or '')|truncate(140) }}</td>
         </tr>
       {% endfor %}
       </tbody>

@@ -3,7 +3,7 @@
 {# Builds the current URL with some query args overridden. Jinja macros receive
    extra keyword arguments in the implicit `kwargs` variable. #}
 {% macro qs() -%}
-  {%- set args = dict(priority=priority, inactive='1' if show_inactive else None, sort=sort) -%}
+  {%- set args = dict(priority=priority, inactive='1' if show_inactive else None, sort=sort, stage=stage) -%}
   {%- set _ = args.update(kwargs) -%}
   {{ url_for('jobs.index', **args) }}
 {%- endmacro %}
@@ -20,6 +20,7 @@
       <a class="btn btn-outline-secondary {{ 'active' if priority == 'primary' }}" href="{{ qs(priority='primary', page=None) }}">Primary</a>
       <a class="btn btn-outline-secondary {{ 'active' if priority == 'secondary' }}" href="{{ qs(priority='secondary', page=None) }}">Secondary</a>
       <a class="btn btn-outline-secondary {{ 'active' if show_inactive }}" href="{{ qs(inactive=None if show_inactive else '1', page=None) }}">Include closed</a>
+      <a class="btn btn-outline-secondary {{ 'active' if stage }}" href="{{ qs(stage=None if stage else 'shortlisted', page=None) }}">Shortlisted only</a>
     </div>
   </div>
 </div>
