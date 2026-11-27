@@ -36,6 +36,9 @@ class FieldPlan:
     option: Option | None = None
     source: str = ""
     reason: str = ""
+    # A fuller form of the same answer, used ONLY to tell apart options the short value matches
+    # equally (city "Gurugram" -> your profile location "Gurugram, Haryana, India").
+    hint: str | None = None
 
     @property
     def label(self) -> str:
@@ -150,10 +153,17 @@ def plan_field(field: FieldInfo, book: AnswerBook) -> FieldPlan:
             plan.reason = "file upload other than your resume"
         return plan
     if field.type in ("select", "radio", "combobox"):
+        full = book.get("location") if kind.key == "city" and not custom else None
+        # Only a fuller form of the SAME answer ("Gurugram" -> "Gurugram, Haryana, India"), never another place.
+        if full is not None and _norm(full.value) != _norm(answer.value) \
+                and _norm(full.value).split()[: len(_norm(answer.value).split())] == _norm(answer.value).split():
+            plan.hint = full.value
         if field.type == "combobox" and not field.options:
             plan.action, plan.value = Act.SELECT, answer.value  # options appear after typing
             return plan
         option = match_option(field.options, answer.value, numeric=kind.key == "years_experience")
+        if option is None and plan.hint:
+            option = match_option(field.options, plan.hint)
         if option is None:
             plan.action = Act.NEEDS_INPUT if field.required else Act.LEAVE_BLANK
             plan.reason = f'no option matches your answer "{answer.value}"'

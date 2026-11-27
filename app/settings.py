@@ -213,6 +213,10 @@ class ApplicationsSection(BaseModel):
     attach_screenshots: int = Field(default=2, ge=0, le=6)  # in the review email
     submission_enabled: bool = True     # master switch: false = approvals are recorded but nothing is submitted
     max_submit_attempts: int = Field(default=3, ge=1, le=10)  # failures BEFORE clicking submit; then give up
+    # Security codes a site emails you after Submit (e.g. Greenhouse). Permission given by you on
+    # 2026-11-27. Visual CAPTCHAs and logins are never handled automatically.
+    fill_email_security_codes: bool = True
+    security_code_wait_seconds: int = Field(default=180, ge=30, le=900)
     submit_wait_seconds: int = Field(default=60, ge=5, le=300)  # how long to wait for the site after clicking submit
 
 

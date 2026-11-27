@@ -123,9 +123,11 @@ class AnswerBook:
         put("phone", profile.phone)
         if profile.location:
             put("location", profile.location)
-            city, _, country = profile.location.partition(",")
-            put("city", city.strip())
-            put("country", country.strip() or None)
+            # "City, State, Country" or "City, Country": the city is first, the country LAST
+            # (not "everything after the first comma": "Haryana, India" is not a country).
+            parts = [p.strip() for p in profile.location.split(",") if p.strip()]
+            put("city", parts[0] if parts else None)
+            put("country", parts[-1] if len(parts) >= 2 else None)
         put("linkedin", profile.linkedin_url)
         put("github", profile.github_url)
         put("years_experience", f"{profile.total_experience_years:g}")

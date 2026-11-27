@@ -145,3 +145,32 @@ def test_gives_up_waiting_and_stays_unverified(book, tmp_path):
     approved = approve("slow_submit.html", book, tmp_path)
     r = b.submit(page.as_uri(), book, approved, tag="hang")
     assert r.clicked and r.outcome == SubmitOutcome.UNVERIFIED and 2.5 <= r.waited_seconds < 8
+
+
+# ---------------------------------------------------------------- emailed security codes (Greenhouse)
+
+def test_security_code_from_your_email_completes_the_submission(book, tmp_path):
+    asked = []
+    approved = approve("security_code.html", book, tmp_path)
+    r = browser(tmp_path).submit((FORMS / "security_code.html").as_uri(), book, approved, tag="t",
+                                 code_provider=lambda sent_after: asked.append(sent_after) or "4B7Q9X21")
+    assert r.outcome == SubmitOutcome.CONFIRMED and r.security_code == "entered"
+    assert len(asked) == 1 and asked[0].tzinfo is not None           # asked once, with the click time
+    assert any("security-code" in s for s in r.screenshots)
+
+
+def test_no_code_email_means_not_submitted_and_left_to_you(book, tmp_path):
+    approved = approve("security_code.html", book, tmp_path)
+    r = browser(tmp_path).submit((FORMS / "security_code.html").as_uri(), book, approved, tag="t",
+                                 code_provider=lambda sent_after: None)
+    assert r.outcome == SubmitOutcome.BLOCKED and "no matching code email" in r.detail
+    off = browser(tmp_path).submit((FORMS / "security_code.html").as_uri(), book, approved, tag="t")
+    assert off.outcome == SubmitOutcome.BLOCKED and "switched off" in off.detail
+    assert off.waited_seconds < 10   # stops waiting as soon as the code prompt appears
+
+
+def test_wrong_code_is_reported_never_confirmed(book, tmp_path):
+    approved = approve("security_code.html", book, tmp_path)
+    r = browser(tmp_path).submit((FORMS / "security_code.html").as_uri(), book, approved, tag="t",
+                                 code_provider=lambda sent_after: "00000000")
+    assert r.outcome == SubmitOutcome.REJECTED and "Incorrect security code" in r.detail

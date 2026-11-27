@@ -182,6 +182,15 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
       the company field (now only short labels are); a new attempt's first audit entry lost its reason (autoflush)
 - [x] 640 tests passing
 
+## After Phase 8 – live fixes and emailed security codes (2026-11-27)
+- [x] GitLab (JOB-005) answers added at the user's direction; city disambiguated by the full profile location
+      (only a fuller form of the same city); country = last part of the location
+- [x] Emailed security codes (Greenhouse): read from the inbox and entered, with the user's explicit permission;
+      strict email checks; BLOCKED ("not submitted") when no code arrives; visual CAPTCHAs/logins still stop
+- [x] JOB-005: the first click stopped at the code prompt; the user then applied on GitLab's site themselves
+      and recorded it (`record-manual-application`), so it stays APPLIED and is not resubmitted
+- [x] 656 tests passing
+
 ## Known issues / notes
 - Discovery only sees companies listed in `config/companies.yaml`. Coverage grows by adding boards.
 - Title matching is deliberately lenient (e.g. "Forward Deployed Engineer, Industry Solutions"

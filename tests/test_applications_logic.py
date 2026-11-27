@@ -205,3 +205,15 @@ def test_current_company_is_a_label_not_any_question_mentioning_it():
     for label in ("Most recent employer", "Your current or most recent employer", "Previous company name"):
         assert classify(label).key == "recent_company", label
     assert classify(question).key != "recent_company"   # it also mentions "previous employer"
+
+
+@pytest.mark.parametrize("location, city, country", [
+    ("Gurugram, India", "Gurugram", "India"),
+    ("Gurugram, Haryana, India", "Gurugram", "India"),   # regression: country was "Haryana, India"
+    ("Gurugram", "Gurugram", None),
+])
+def test_city_and_country_come_from_the_ends_of_your_location(tmp_path, location, city, country):
+    book = AnswerBook.build(profile(location=location), AnswersFile(), tmp_path)
+    assert book.get("city").value == city
+    assert (book.get("country").value if book.get("country") else None) == country
+    assert book.get("location").value == location

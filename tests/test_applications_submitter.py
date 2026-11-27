@@ -115,7 +115,7 @@ class FakeBrowser:
     def __init__(self, *results):
         self.results, self.calls = list(results), []
 
-    def submit(self, url, book, approved, tag, dry_run=False):
+    def submit(self, url, book, approved, tag, dry_run=False, code_provider=None):
         self.calls.append((approved, dry_run))
         return self.results.pop(0)
 

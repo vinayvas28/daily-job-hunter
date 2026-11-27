@@ -229,6 +229,21 @@ confirmation**. Without one it's "unverified": never resubmitted, so you check
 your inbox. Switch submission off entirely with
 `applications.submission_enabled: false` in `config.yaml`.
 
+### Emailed security codes
+
+Some sites (Greenhouse, e.g. GitLab) email you an 8-character code after you click Submit, and only
+accept the application once it's entered. **With your permission (given 27 Nov 2026)** the assistant
+keeps the page open and reads that code from your inbox. It enters the code only if all of these hold:
+- the email arrived after the click;
+- it comes from the job-application system or the company;
+- Gmail authenticated it;
+- it names the company.
+
+Then it clicks the same approved button once more and still needs to see a confirmation before marking
+anything APPLIED. If no such email arrives within `security_code_wait_seconds`, nothing is submitted and
+the job is left to you. Visual CAPTCHAs and logins are **never** handled automatically. To switch it off:
+`applications.fill_email_security_codes: false`.
+
 ## Running it every day (Windows Task Scheduler)
 
 Three independent scheduled tasks run the CLI directly, with no dashboard and no open terminal:

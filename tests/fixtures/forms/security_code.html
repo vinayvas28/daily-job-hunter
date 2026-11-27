@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- DEMO FORM (like Greenhouse, real GitLab case): after Submit the page asks for an 8-character code
+     "sent to your email"; the button stays disabled until all 8 boxes are filled. Correct code: 4B7Q9X21. -->
+<html lang="en"><head><meta charset="utf-8"><title>CodeCo</title></head>
+<body><form id="f">
+<label for="fn">First Name *</label><input id="fn" required>
+<div id="code" hidden>
+  <p>A verification code was sent to your email. To submit your application, enter the 8-character code to confirm you're a human.</p>
+  <div class="field"><div class="label">Security code</div>
+    <div class="boxes"></div></div>
+  <div id="err" role="alert" hidden>Incorrect security code.</div>
+</div>
+<button id="go" type="submit">Submit application</button></form>
+<script>
+const form = document.getElementById('f'), go = document.getElementById('go'), boxes = document.querySelector('.boxes');
+let asked = false;
+for (let i = 0; i < 8; i++) {
+  const b = document.createElement('input'); b.maxLength = 1; b.size = 1;
+  b.addEventListener('input', () => { if (b.value && b.nextElementSibling) b.nextElementSibling.focus(); check(); });
+  boxes.appendChild(b);
+}
+const code = () => [...boxes.querySelectorAll('input')].map(i => i.value).join('');
+function check() { if (asked) go.disabled = code().length !== 8; }
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  if (!asked) { asked = true; document.getElementById('code').hidden = false; go.disabled = true; return; }
+  if (code() === '4B7Q9X21') { document.body.innerHTML = '<h1>Thank you for applying!</h1><p>Your application has been received.</p>'; }
+  else { document.getElementById('err').hidden = false; }
+});
+</script></body></html>

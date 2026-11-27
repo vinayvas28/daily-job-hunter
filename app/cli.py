@@ -738,12 +738,24 @@ def submit_approved(obj: Context, dry_run: bool, headed: bool, no_email: bool) -
     """Submit applications you approved (APPROVE JOB-xxx), verifying first and confirming after."""
     from app.services.applications import AnswersError, ApplicationSubmitter
 
-    send = None
-    if not no_email and not dry_run:
-        if not obj.settings.authorised_email:
+    send = inbox = None
+    if not dry_run:
+        if not no_email and not obj.settings.authorised_email:
             raise click.ClickException("Set AUTHORISED_EMAIL in .env (or use --no-email).")
-        send = _notification_sender(obj.settings, "result")
-    submitter = ApplicationSubmitter(obj.session_factory, obj.settings, _browser(obj, headed), send)
+        if not no_email:
+            send = _notification_sender(obj.settings, "result")
+        if obj.settings.app_config.applications.fill_email_security_codes:
+            from app.services.commands import GmailInbox
+            from app.services.email import GmailClient, GmailError
+
+            g = obj.settings.app_config.gmail
+            try:  # read-only: only to fetch a security code the site emails during submission
+                client = GmailClient.connect(obj.settings.project_root / g.client_secret_path, g.scopes,
+                                             _token_store(obj.settings), g.send_retries)
+                inbox = GmailInbox(client.service)
+            except GmailError as exc:
+                click.echo(f"Gmail unavailable for security codes ({exc}); such sites will be left to you.")
+    submitter = ApplicationSubmitter(obj.session_factory, obj.settings, _browser(obj, headed), send, inbox=inbox)
     task = "submit_approved_dry_run" if dry_run else "submit_approved"
     with record_execution(obj.session_factory, task) as run:
         try:

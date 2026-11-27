@@ -291,6 +291,32 @@ Task Scheduler (as you, signed in)          Dashboard (waitress, 127.0.0.1, logi
   -> APPLY reply -> real Chromium on a local demo form -> review -> APPROVE reply -> verified submission
   -> result email -> monitoring -> the full audit trail. Only Gmail and the job boards are faked.
 
+## Emailed security codes (after Phase 8)
+
+Greenhouse may answer the submit click with "a verification code was sent to <you>; enter the 8-character
+code", and the application isn't received until the code is entered. The user explicitly authorised
+entering these codes (27 Nov 2026); the earlier rule "never get past human checks" still applies to visual
+CAPTCHAs and logins.
+
+`ApplicationBrowser.submit(code_provider=...)` handles it as follows:
+1. Only a prompt that appears **after** the click counts. `_wait_for_response` stops waiting as soon as it
+   appears, because the button stays disabled until the code is in.
+2. `SecurityCodeReader` (`tracking/security_codes.py`) polls Gmail with
+   `("security code" OR "verification code") after:<click - 30 s> -from:me`.
+3. `extract_code` accepts the newest email only if all of these hold:
+   - it is newer than the click;
+   - the sender is an applicant-tracking system or company domain;
+   - DKIM/DMARC pass;
+   - it names the company;
+   - a 6-10 character token with a digit follows "security/verification code".
+4. The code goes into the inputs next to the "Security code" label (one field, or one box per character)
+   and must read back exactly.
+5. The same approved button is clicked once more (`click_submit` guard), and `_judge` requires a new
+   confirmation as always.
+
+If there's no code email, or the feature is off, the result is BLOCKED ("not submitted"), so the job is
+left to the user and never marked APPLIED.
+
 ## Data model (Phase 1)
 
 ```

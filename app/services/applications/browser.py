@@ -10,6 +10,8 @@ Safety properties (each covered by tests on local demo forms):
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import logging
 import re
 from dataclasses import dataclass, field
@@ -125,6 +127,7 @@ class SubmitResult:
     detail: str = ""
     screenshots: list[str] = field(default_factory=list)
     waited_seconds: float = 0
+    security_code: str = ""      # "" | requested | entered
 
 
 _BUTTON_STATE_JS = r"""
@@ -174,6 +177,52 @@ def click_submit(page, button: dict, approved_label: str) -> None:
     if button["label"] != approved_label or not SUBMIT_RE.search(button["label"]):
         raise SubmitGuardError(f'refusing to click "{button["label"]}" (approved: "{approved_label}")')
     page.locator(f'[data-djh-btn="{button["id"]}"]').click()
+
+
+_CODE_TEXT_RE = re.compile(r"(security|verification) code", re.I)
+_CODE_PROMPT_JS = r"""
+() => {
+  const vis = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                      return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const usable = i => vis(i) && !i.disabled && !i.readOnly && ['text', 'tel', 'number', ''].includes(i.type);
+  document.querySelectorAll('[data-djh-code]').forEach(e => e.removeAttribute('data-djh-code'));
+  // 1. inputs that say what they are
+  let inputs = [...document.querySelectorAll('input')].filter(i => usable(i) &&
+      /(security|verification)[-_ ]?code|one[-_ ]?time|otp/i.test(
+        [i.getAttribute('aria-label'), i.name, i.id, i.getAttribute('autocomplete')].join(' ')));
+  // 2. otherwise: the inputs right next to a "Security code" label
+  if (!inputs.length) {
+    const labels = [...document.querySelectorAll('label, legend, p, span, div, h2, h3, h4')]
+      .filter(e => vis(e) && /^\s*(security|verification) code\s*\*?\s*$/i.test(e.innerText || ''));
+    for (const l of labels) {
+      let c = l;
+      for (let k = 0; k < 4 && c && !inputs.length; k++) {
+        c = c.parentElement;
+        inputs = c ? [...c.querySelectorAll('input')].filter(usable) : [];
+      }
+      if (inputs.length) break;
+    }
+  }
+  inputs.forEach((el, i) => el.setAttribute('data-djh-code', String(i)));
+  return {prompt: inputs.length > 0 && inputs.length <= 12, inputs: inputs.length};
+}
+"""
+
+
+def _enter_code(page, code: str, boxes: int) -> bool:
+    """Type the code into one field or one-character boxes; True only if it reads back exactly."""
+    read = "() => [...document.querySelectorAll('[data-djh-code]')].map(i => i.value).join('')"
+    if boxes == 1:
+        page.locator('[data-djh-code="0"]').fill(code)
+    elif boxes == len(code):
+        page.locator('[data-djh-code="0"]').click()
+        page.keyboard.type(code, delay=60)  # one-character boxes usually move to the next box by themselves
+        if page.evaluate(read) != code:
+            for i, ch in enumerate(code):
+                page.locator(f'[data-djh-code="{i}"]').fill(ch)
+    else:
+        return False
+    return page.evaluate(read) == code
 
 
 _EVIDENCE_JS = r"""
@@ -258,7 +307,10 @@ def _choose_combobox(page, plan: FieldPlan, timeout_ms: int) -> None:
     from app.services.applications.detect import Option
 
     labels = [t.strip() for t in options.all_inner_texts()]
-    choice = match_option([Option(lbl, str(i)) for i, lbl in enumerate(labels)], plan.value)
+    choices = [Option(lbl, str(i)) for i, lbl in enumerate(labels)]
+    choice = match_option(choices, plan.value)
+    if choice is None and plan.hint:  # e.g. two "Gurugram"s: your full profile location decides, exactly
+        choice = match_option(choices, plan.hint)
     if choice is None:
         page.keyboard.press("Escape")
         raise ValueError(f'no option matches "{plan.value}"; the options are: {", ".join(labels[:15])}')
@@ -307,9 +359,15 @@ class ApplicationBrowser:
         return result
 
     def submit(self, url: str, book: AnswerBook, approved: ApprovedForm, tag: str = "form",
-               dry_run: bool = False) -> SubmitResult:
+               dry_run: bool = False, code_provider=None) -> SubmitResult:
         """Re-fill, verify against the approved snapshot, tick approved declarations, click the
-        approved submit button ONCE, and look for evidence. ``dry_run`` stops before the click."""
+        approved submit button ONCE, and look for evidence. ``dry_run`` stops before the click.
+
+        ``code_provider(sent_after) -> str | None``: if, AFTER the click, the site asks for a
+        security code it emailed you (Greenhouse: "enter the 8-character code"), the page is kept
+        open, the code is read from your inbox, typed into the code boxes, and the same approved
+        button is clicked once more. Used only with your permission (applications.
+        fill_email_security_codes); visual CAPTCHAs and logins still stop everything."""
         from playwright.sync_api import Error as PlaywrightError
         from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -351,11 +409,15 @@ class ApplicationBrowser:
                 return
             start_url = page.url
             before_text = page.evaluate(_EVIDENCE_JS)["text"]  # evidence must be NEW after the click
+            clicked_at = datetime.now(timezone.utc)
             click_submit(page, button, approved.submit_label)
             out.clicked = True
             out.waited_seconds = self._wait_for_response(page, button, approved.submit_label, start_url, before_text)
             out.final_url = page.url
             self._shot(page, f"{tag}-after-submit", 1, prepared)
+            if not _CODE_TEXT_RE.search(before_text) and page.evaluate(_CODE_PROMPT_JS)["prompt"]:
+                self._security_code_step(page, approved, start_url, clicked_at, code_provider, tag, prepared, out)
+                return
             self._judge(page, start_url, before_text, out)
 
         try:
@@ -382,6 +444,7 @@ class ApplicationBrowser:
         start, idle = time.monotonic(), 0
         selector = f'[data-djh-btn="{button["id"]}"]'
         before_hits = {m.group(0).lower() for m in _CONFIRM_RE.finditer(before_text)}
+        code_before = bool(_CODE_TEXT_RE.search(before_text))
         page.wait_for_timeout(1000)
         while (time.monotonic() - start) * 1000 < self.submit_wait_ms:
             try:
@@ -396,6 +459,9 @@ class ApplicationBrowser:
                 if evidence["errors"] or find_blocker(page) or any(
                         m.group(0).lower() not in before_hits for m in _CONFIRM_RE.finditer(evidence["text"])):
                     break
+                if (not code_before and _CODE_TEXT_RE.search(evidence["text"])
+                        and page.evaluate(_CODE_PROMPT_JS)["prompt"]):
+                    break  # the site now waits for the emailed security code
                 state = page.evaluate(_BUTTON_STATE_JS, selector)
             except Exception:  # noqa: BLE001 - navigation in progress destroys the context: try again
                 page.wait_for_timeout(500)
@@ -405,6 +471,48 @@ class ApplicationBrowser:
                 break
             page.wait_for_timeout(1000)
         return round(time.monotonic() - start, 1)
+
+    def _security_code_step(self, page, approved: ApprovedForm, start_url: str, clicked_at, code_provider,
+                            tag: str, prepared: PrepareResult, out: SubmitResult) -> None:
+        """The site emailed you a code and won't accept the application without it."""
+        out.security_code = "requested"
+        if code_provider is None:
+            out.outcome = SubmitOutcome.BLOCKED
+            out.detail = ("not submitted: the site asks for the security code it emailed you "
+                          "(entering it automatically is switched off)")
+            return
+        code = code_provider(clicked_at)
+        if not code:
+            out.outcome = SubmitOutcome.BLOCKED
+            out.detail = ("not submitted: the site asks for the security code it emailed you, and no matching "
+                          "code email arrived in time")
+            return
+        boxes = page.evaluate(_CODE_PROMPT_JS)["inputs"]
+        if not _enter_code(page, code, boxes):
+            out.outcome = SubmitOutcome.BLOCKED
+            out.detail = "not submitted: couldn't fill the security code boxes on the page"
+            return
+        self._shot(page, f"{tag}-security-code", 1, prepared)
+        button = None
+        for _ in range(20):  # the button is enabled once the code is complete
+            button = next((b for b in find_buttons(page)
+                           if b["label"] == approved.submit_label and not b.get("disabled")), None)
+            if button:
+                break
+            page.wait_for_timeout(500)
+        if button is None:
+            out.outcome = SubmitOutcome.BLOCKED
+            out.detail = f'not submitted: "{approved.submit_label}" stayed disabled after entering the code'
+            return
+        before_second = page.evaluate(_EVIDENCE_JS)["text"]
+        click_submit(page, button, approved.submit_label)
+        out.security_code = "entered"
+        out.waited_seconds += self._wait_for_response(page, button, approved.submit_label, start_url, before_second)
+        out.final_url = page.url
+        self._shot(page, f"{tag}-after-code", 1, prepared)
+        self._judge(page, start_url, before_second, out)
+        if out.outcome == SubmitOutcome.REJECTED:
+            out.detail = "after entering the security code: " + out.detail
 
     def _judge(self, page, start_url: str, before_text: str, out: SubmitResult) -> None:
         """Decide from what the page shows, most conclusive evidence first. Confirmation text

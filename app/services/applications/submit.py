@@ -52,7 +52,9 @@ _RECORD = {
 
 
 _WHY = {
-    SubmitOutcome.CONFIRMED: lambda r: f'submitted; the page confirmed: "{(r.confirmation or "")[:200]}"',
+    SubmitOutcome.CONFIRMED: lambda r: (f'submitted; the page confirmed: "{(r.confirmation or "")[:200]}"'
+                                        + (" (after entering the security code emailed to you)"
+                                           if r.security_code == "entered" else "")),
     SubmitOutcome.UNVERIFIED: lambda r: f"submit clicked once; no confirmation ({r.detail})",
     SubmitOutcome.REJECTED: lambda r: f"submit clicked; the form showed errors ({r.detail})",
     SubmitOutcome.BLOCKED: lambda r: f"blocked: {r.detail}",
@@ -73,7 +75,9 @@ class SubmitReport:
 
 class ApplicationSubmitter:
     def __init__(self, session_factory: sessionmaker[Session], settings: Settings, browser,
-                 send: Callable | None = None, now: Callable[[], datetime] = utcnow) -> None:
+                 send: Callable | None = None, now: Callable[[], datetime] = utcnow, inbox=None) -> None:
+        """``inbox``: Gmail reader used only to fetch a security code the site emails after Submit."""
+        self.inbox = inbox
         self.session_factory = session_factory
         self.settings = settings
         self.browser = browser
@@ -110,13 +114,22 @@ class ApplicationSubmitter:
                 # application is never picked up again (only APPROVED ones are), so no duplicate.
                 with session_scope(self.session_factory) as s:
                     set_status(s.get(Application, app_id), ApplicationStatus.SUBMITTING, "submission started")
-            result = self.browser.submit(url, book, approved, tag=f"{public_id}-attempt{attempt}-submit", dry_run=dry_run)
+            result = self.browser.submit(url, book, approved, tag=f"{public_id}-attempt{attempt}-submit",
+                                         dry_run=dry_run, code_provider=self._code_reader(company))
             if dry_run:
                 reports.append(SubmitReport(public_id, result.outcome, "APPROVED (dry run: nothing clicked)",
                                             result.detail or "; ".join(result.differences)))
                 continue
             reports.append(self._record(app_id, job_id, public_id, title, company, url, result))
         return reports
+
+    def _code_reader(self, company: str):
+        if self.inbox is None or not self.cfg.fill_email_security_codes:
+            return None
+        from app.services.tracking.security_codes import SecurityCodeReader
+
+        return SecurityCodeReader(self.inbox, self.settings.authorised_email or "", company,
+                                  wait_seconds=self.cfg.security_code_wait_seconds)
 
     def _record(self, app_id: int, job_id: int, public_id: str, title: str, company: str, url: str,
                 result: SubmitResult) -> SubmitReport:

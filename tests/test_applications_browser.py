@@ -196,3 +196,16 @@ def test_trap_and_one_click_outcomes(book, tmp_path):
     assert trap.outcome == Outcome.READY and trap.submit_label == "Submit and continue"  # stops before it
     one_click = run("one_click.html", book, tmp_path)
     assert one_click.outcome == Outcome.NO_FORM  # the "Apply" BUTTON is not followed
+
+
+def test_ambiguous_city_is_settled_only_by_your_full_location(book, tmp_path):
+    """Regression (real GitLab form): "Gurugram" matched "Gurugram, Haryana" AND "Gurugram, Uttarakhand"."""
+    page = tmp_path / "two_gurugrams.html"
+    page.write_text((FORMS / "combobox.html").read_text(encoding="utf-8").replace(
+        "'Gurgaon (old name), India'", "'Gurugram, Uttarakhand, India'"), encoding="utf-8")
+    browser = ApplicationBrowser(headless=True, timeout_seconds=10)
+    vague = browser.prepare(page.as_uri(), book)                        # location "Gurugram, India": still ambiguous
+    assert by_label(vague)["Location (City)"].action == "NEEDS_INPUT"
+    book._values["location"] = Answer("Gurugram, Haryana, India", "profile")
+    exact = browser.prepare(page.as_uri(), book)
+    assert by_label(exact)["Location (City)"].shown == "Gurugram, Haryana, India"

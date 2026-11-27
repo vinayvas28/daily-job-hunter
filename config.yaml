@@ -127,6 +127,8 @@ applications:
   attach_screenshots: 2        # screenshots attached to the review email
   submission_enabled: true     # master switch: false = APPROVE is recorded but nothing is ever submitted
   max_submit_attempts: 3       # retries only for errors BEFORE the submit click; a clicked submit is never retried
+  fill_email_security_codes: true   # your permission (27 Nov 2026): read the emailed security code and enter it
+  security_code_wait_seconds: 180   # how long to wait for that email; visual CAPTCHAs still stop everything
   submit_wait_seconds: 60      # after clicking submit, wait up to this long for the website to finish responding
 
 # Application tracking, monitoring and error recovery (Phase 7)
