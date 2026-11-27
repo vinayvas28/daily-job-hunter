@@ -199,8 +199,33 @@ ApplicationRequest (queued by APPLY) ─► ApplicationPreparer ─► Applicati
 | `service.py` | Queue selection (incl. retry after answers change), records, review email |
 
 **Why stop before Submit even when everything is filled?** The spec requires your
-explicit approval. 6b will re-fill, compare the values with the snapshot you
-approved, tick only the declarations you saw, and click submit once.
+explicit approval.
+
+## Approval and submission (Phase 6b)
+
+```
+APPROVE JOB-xxx (exact command) ─► executor: latest attempt AWAITING_APPROVAL, reply after its review ─► APPROVED
+submit-approved ─► ApplicationBrowser.submit(url, book, ApprovedForm)
+   re-fill (approved declarations ticked) ─► compare_with_approved ─► differences? CHANGED (no click)
+   ─► form.checkValidity ─► click_submit(approved label only, once) ─► _judge:
+        visible CAPTCHA → BLOCKED | error elements → REJECTED | NEW confirmation text/URL → CONFIRMED | else UNVERIFIED
+ApplicationSubmitter ─► Application + Job + Request status ─► result email (Module I)
+```
+
+| Outcome | Clicked? | Records | Retried? |
+|---|---|---|---|
+| CONFIRMED | yes | APPLIED, request COMPLETED, confirmation text/number | no |
+| UNVERIFIED | yes | UNVERIFIED, job MANUAL_ACTION_REQUIRED | **never** (duplicate risk) |
+| REJECTED | yes | FAILED with the page's errors | no |
+| BLOCKED | maybe | MANUAL_ACTION_REQUIRED | no |
+| CHANGED | no | SUPERSEDED, job re-queued for a new review | via new review |
+| FAILED | no | stays APPROVED | up to `max_submit_attempts` |
+
+**Why wait after the click?** Real sites show a spinner while sending. The page is judged only once it
+navigated, showed a new confirmation/error, or the button is back to normal (≤ `submit_wait_seconds`).
+
+**Why must evidence be new?** Postings often say "Thank you for your interest"
+before anyone applies; counting it would mark jobs APPLIED without proof.
 
 ## Data model (Phase 1)
 

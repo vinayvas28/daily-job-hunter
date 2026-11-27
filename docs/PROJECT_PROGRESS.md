@@ -130,9 +130,21 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
 - [x] 556 offline tests passing
 - [ ] (!) Fill data/private/answers.yaml for the 9 Zscaler questions, then re-run prepare-applications
 
-## Phase 6b – Approval and verified submission
-- [ ] `APPROVE JOB-xxx` command (email + dashboard later), re-fill and compare with the approved snapshot
-- [ ] Tick approved declarations, click submit once, verify a confirmation; APPLIED only with evidence
+## Phase 6b – Approval and verified submission (complete 2026-11-27)
+- [x] `APPROVE JOB-xxx` (exact command only; sentences get a "reply with exactly" suggestion); latest attempt,
+      AWAITING_APPROVAL, approval must arrive after the review email
+- [x] `submit-approved [--dry-run]`: re-fill, compare with the approved snapshot (values, fields, declarations,
+      button), tick only approved declarations, browser validity check, click the approved button once
+- [x] Evidence must be NEW after the click; CONFIRMED → APPLIED (+text, reference, screenshot); UNVERIFIED is never
+      APPLIED nor resubmitted; CHANGED → re-queued for a fresh review; FAILED before click retried ≤3
+- [x] Result email (Module I); master switch `applications.submission_enabled`
+- [x] 6 more demo forms; mutation-tested (new-evidence rule, snapshot comparison); 586 tests passing
+- [x] Combobox with no matching option now lists the real choices in the review email
+- [x] Live: JOB-012 (Zscaler) prepared → AWAITING_APPROVAL → `APPROVE JOB-012` → dry run clean → submitted once.
+      Result UNVERIFIED (correctly not APPLIED): the page was judged while the button was still spinning.
+- [x] Fix: after the click, wait (≤ `submit_wait_seconds`, 60) until the site responds; slow_submit demo form +
+      mutation check. JOB-012 stays UNVERIFIED (never resubmitted); user checks the inbox / applies manually.
+
 ## Phase 7 – Application tracking + confirmation emails
 ## Phase 8 – Dashboard completion + Task Scheduler + end-to-end tests
 

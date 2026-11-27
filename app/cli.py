@@ -650,7 +650,7 @@ def _browser(obj: Context, headed: bool, subdir: str = ""):
 
     cfg = obj.settings.app_config.applications
     return ApplicationBrowser(headless=cfg.headless and not headed, timeout_seconds=cfg.page_timeout_seconds,
-                              max_pages=cfg.max_pages,
+                              max_pages=cfg.max_pages, submit_wait_seconds=cfg.submit_wait_seconds,
                               screenshot_dir=obj.settings.project_root / cfg.screenshot_dir / subdir)
 
 
@@ -717,6 +717,41 @@ def prepare_applications(obj: Context, jobs: tuple[str, ...], headed: bool, no_e
         if r.detail:
             line += f"; {r.detail[:100]}"
         line += "; review email sent" if r.emailed else ""
+        click.echo(line)
+
+
+@cli.command("submit-approved")
+@click.option("--dry-run", is_flag=True, help="Re-fill and verify against the approved review, but don't click submit.")
+@click.option("--headed", is_flag=True, help="Show the browser window.")
+@click.option("--no-email", is_flag=True, help="Don't send the result email.")
+@click.pass_obj
+def submit_approved(obj: Context, dry_run: bool, headed: bool, no_email: bool) -> None:
+    """Submit applications you approved (APPROVE JOB-xxx), verifying first and confirming after."""
+    from app.services.applications import AnswersError, ApplicationSubmitter
+
+    send = None
+    if not no_email and not dry_run:
+        if not obj.settings.authorised_email:
+            raise click.ClickException("Set AUTHORISED_EMAIL in .env (or use --no-email).")
+        send = _gmail_sender(obj.settings)()
+    submitter = ApplicationSubmitter(obj.session_factory, obj.settings, _browser(obj, headed), send)
+    task = "submit_approved_dry_run" if dry_run else "submit_approved"
+    with record_execution(obj.session_factory, task) as run:
+        try:
+            reports = submitter.run(dry_run=dry_run)
+        except (ValueError, AnswersError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        run.details = {"applications": [r.__dict__ for r in reports]}
+        run.message = "; ".join(f"{r.job_ref} {r.outcome}" for r in reports) or "nothing approved"
+    if not reports:
+        click.echo("No approved applications waiting. (Reply APPROVE JOB-xxx to a review email.)")
+    for r in reports:
+        line = f"  {r.job_ref}  {r.outcome:12} -> {r.status}"
+        if r.confirmation_number:
+            line += f"  reference {r.confirmation_number}"
+        if r.detail:
+            line += f"  ({r.detail[:120]})"
+        line += "; result email sent" if r.emailed else ""
         click.echo(line)
 
 

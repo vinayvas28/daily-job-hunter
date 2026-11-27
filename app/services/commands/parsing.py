@@ -25,9 +25,10 @@ class Action:
     SHOW_REQUIREMENTS = "SHOW_REQUIREMENTS"
     UPDATE_PROFILE = "UPDATE_PROFILE"
     HELP = "HELP"
+    APPROVE = "APPROVE"  # submit a prepared application: accepted ONLY as the exact command
 
 
-JOB_ACTIONS = {Action.APPLY, Action.DETAILS, Action.SHOW_REQUIREMENTS}
+JOB_ACTIONS = {Action.APPLY, Action.DETAILS, Action.SHOW_REQUIREMENTS, Action.APPROVE}
 
 # Accepts JOB-001, job-1, JOB 7, JOB001 (all mean the same job).
 _JOB_REF = re.compile(r"\bJOB[-\s]?0*(\d{1,6})\b", re.IGNORECASE)
@@ -36,6 +37,7 @@ _STRICT = [
     (Action.APPLY, re.compile(rf"^apply\s+({_LIST})$", re.I)),
     (Action.DETAILS, re.compile(rf"^details\s+({_LIST})$", re.I)),
     (Action.SHOW_REQUIREMENTS, re.compile(rf"^show\s+requirements\s+({_LIST})$", re.I)),
+    (Action.APPROVE, re.compile(rf"^approve\s+({_LIST})$", re.I)),
     (Action.UPDATE_PROFILE, re.compile(r"^update\s+profile$", re.I)),
     (Action.HELP, re.compile(r"^(help|commands)$", re.I)),
 ]
@@ -45,6 +47,7 @@ _INTENTS = [
     (Action.DETAILS, re.compile(r"\b(details?|more info(rmation)?|tell me more)\b", re.I)),
     (Action.UPDATE_PROFILE, re.compile(r"\bupdate\b.*\bprofile\b|\bprofile\b.*\bupdate\b", re.I)),
 ]
+_APPROVAL_WORD = re.compile(r"\b(approve[ds]?|approval|go ahead and submit|submit)\b", re.I)
 _NEGATION = re.compile(
     r"\b(don'?t|do not|doesn'?t|not|never|no|cancel|stop|skip|instead|except|withdraw|hold off|wait)\b", re.I
 )
@@ -129,6 +132,10 @@ def _parse_unit(text: str) -> Command | Unclear | None:
     if _IGNORABLE.match(bare) or not bare:
         return None
     nums = job_numbers(text)
+    if _APPROVAL_WORD.search(text):
+        # Submitting is irreversible: approval is never inferred from a sentence.
+        likely = Action.APPROVE if nums and not _NEGATION.search(text) else None
+        return Unclear(text, "is not the exact approval command", nums, likely)
     intents = [a for a, p in _INTENTS if p.search(text)]
     likely = intents[0] if len(intents) == 1 else None
 

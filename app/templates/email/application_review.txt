@@ -2,7 +2,11 @@
 {{ company }}
 
 {% if status == 'AWAITING_APPROVAL' %}
-THE FORM IS FILLED IN AND WAS NOT SUBMITTED. The assistant stopped before the "{{ submit_label }}" button. Please check every value below and the attached screenshots. Approving and submitting come in the next update; until then you can also apply yourself using the link.
+THE FORM IS FILLED IN AND WAS NOT SUBMITTED. The assistant stopped before the "{{ submit_label }}" button. Please check every value below, the declarations and the attached screenshots. To submit, reply with exactly:
+
+    APPROVE {{ public_id }}
+
+Before submitting, the form is filled again and compared with this email; if anything differs you get a new review instead. Or apply yourself using the link.
 {% elif status == 'NEEDS_INPUT' %}
 SOME REQUIRED QUESTIONS NEED YOUR ANSWER. Nothing was guessed and nothing was submitted. Add your answers to {{ answers_file }} (see config/answers.example.yaml); the application is prepared again automatically on the next run.
 {% elif status == 'MANUAL_ACTION_REQUIRED' %}
@@ -24,7 +28,7 @@ Filled in ({{ filled|length }}):
 
 {% endif %}
 {% if consent %}
-Declarations (NOT ticked; ticked only if you approve):
+Declarations (NOT ticked now; approving means you make these declarations and they get ticked):
 {% for c in consent %}  - {{ c }}
 {% endfor %}
 

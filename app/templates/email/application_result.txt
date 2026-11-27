@@ -1,0 +1,28 @@
+{{ {'APPLIED': 'APPLICATION SUBMITTED', 'UNVERIFIED': 'SUBMITTED, BUT NOT CONFIRMED', 'SUPERSEDED': 'NOT SUBMITTED: THE FORM CHANGED',
+    'MANUAL_ACTION_REQUIRED': 'PLEASE SUBMIT MANUALLY'}.get(status, 'APPLICATION NOT SUBMITTED') }}
+
+{{ title }}
+{{ company }} - {{ public_id }}
+Status: {{ status }}
+{{ 'Submitted' if clicked else 'Attempted' }}: {{ when|localtime('%d %b %Y, %H:%M') }} IST
+{% if confirmation_number %}Reference: {{ confirmation_number }}
+{% endif %}
+{% if link %}Application page: {{ link }}
+{% endif %}
+
+{% if status == 'APPLIED' %}
+The page confirmed your application: "{{ confirmation }}"
+Next steps: watch for the employer's confirmation email (and spam), keep this email for your records, and expect any reply from the company directly.
+{% elif status == 'UNVERIFIED' %}
+The submit button was clicked once, but no confirmation appeared ({{ detail }}). It is NOT marked as applied and will NOT be resubmitted automatically, to avoid a duplicate application. Please check your inbox for the employer's confirmation, or open the application page.
+{% elif status == 'SUPERSEDED' %}
+Nothing was submitted. The form or your answers changed after you approved, so you'll get a fresh review to approve:
+{% for d in differences %}  - {{ d }}
+{% endfor %}
+{% elif status == 'MANUAL_ACTION_REQUIRED' %}
+{{ detail }}. The assistant does not get past CAPTCHAs or logins: please submit on the website.
+{% else %}
+{{ 'The form reported a problem after submitting' if clicked else 'Nothing was submitted' }}: {{ detail }}
+{% endif %}
+
+A job is only marked "applied" when the website shows a confirmation.

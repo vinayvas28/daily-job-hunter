@@ -1,0 +1,7 @@
+<!doctype html>
+<!-- DEMO FORM: the server-side check fails after submit and the page shows an error. Must be REJECTED. -->
+<html lang="en"><head><meta charset="utf-8"><title>ErrorCo</title></head>
+<body><form onsubmit="event.preventDefault(); document.getElementById('err').hidden=false;">
+<label for="fn">First Name *</label><input id="fn" required>
+<div id="err" role="alert" hidden>Your resume could not be processed. Please upload a different file.</div>
+<button type="submit">Submit application</button></form></body></html>

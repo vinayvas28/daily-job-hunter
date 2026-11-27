@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Daily Job Hunter</title></head>
+<body style="margin:0;padding:16px;background:#f3f4f6;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2937;font-size:14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:8px;margin:0 auto;">
+<tr><td style="padding:20px 24px;">
+  {% set colour = {'APPLIED': '#15803d', 'UNVERIFIED': '#b45309', 'SUPERSEDED': '#b45309'}.get(status, '#b91c1c') %}
+  <div style="font-size:12px;color:{{ colour }};font-weight:700;letter-spacing:.5px;">
+    {{ {'APPLIED': 'APPLICATION SUBMITTED', 'UNVERIFIED': 'SUBMITTED, BUT NOT CONFIRMED', 'SUPERSEDED': 'NOT SUBMITTED: THE FORM CHANGED',
+        'MANUAL_ACTION_REQUIRED': 'PLEASE SUBMIT MANUALLY'}.get(status, 'APPLICATION NOT SUBMITTED') }}
+  </div>
+  <div style="font-size:18px;font-weight:600;margin-top:4px;">{{ title }}</div>
+  <div style="color:#374151;margin-bottom:12px;">{{ company }} · {{ public_id }}</div>
+
+  <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;margin-bottom:12px;">
+    <tr><td style="padding:2px 12px 2px 0;color:#6b7280;">Status</td><td>{{ status }}</td></tr>
+    <tr><td style="padding:2px 12px 2px 0;color:#6b7280;">{{ 'Submitted' if clicked else 'Attempted' }}</td><td>{{ when|localtime('%d %b %Y, %H:%M') }} IST</td></tr>
+    {% if confirmation_number %}<tr><td style="padding:2px 12px 2px 0;color:#6b7280;">Reference</td><td><strong>{{ confirmation_number }}</strong></td></tr>{% endif %}
+    {% if link %}<tr><td style="padding:2px 12px 2px 0;color:#6b7280;">Application page</td><td><a href="{{ link }}" style="color:#2563eb;">{{ link }}</a></td></tr>{% endif %}
+  </table>
+
+  {% if status == 'APPLIED' %}
+    <div style="padding:10px 12px;background:#ecfdf5;border-left:4px solid #15803d;">
+      The page confirmed your application: <em>"{{ confirmation }}"</em>
+      <div style="margin-top:6px;"><strong>Next steps:</strong> watch for the employer's confirmation email (and spam), keep this email for your records, and expect any reply from the company directly.</div>
+    </div>
+  {% elif status == 'UNVERIFIED' %}
+    <div style="padding:10px 12px;background:#fffbeb;border-left:4px solid #b45309;">
+      The submit button was clicked once, but no confirmation appeared ({{ detail }}). It is <strong>not</strong> marked as applied
+      and will <strong>not</strong> be resubmitted automatically, to avoid a duplicate application. Please check your inbox
+      for the employer's confirmation, or open the application page.
+    </div>
+  {% elif status == 'SUPERSEDED' %}
+    <div style="padding:10px 12px;background:#fffbeb;border-left:4px solid #b45309;">
+      Nothing was submitted. The form or your answers changed after you approved, so you'll get a fresh review to approve:
+      <ul style="margin:6px 0 0;padding-left:18px;">{% for d in differences %}<li>{{ d }}</li>{% endfor %}</ul>
+    </div>
+  {% elif status == 'MANUAL_ACTION_REQUIRED' %}
+    <div style="padding:10px 12px;background:#fef2f2;border-left:4px solid #b91c1c;">
+      {{ detail }}. The assistant does not get past CAPTCHAs or logins: please submit on the website.
+    </div>
+  {% else %}
+    <div style="padding:10px 12px;background:#fef2f2;border-left:4px solid #b91c1c;">
+      {{ 'The form reported a problem after submitting' if clicked else 'Nothing was submitted' }}: {{ detail }}
+    </div>
+  {% endif %}
+  <div style="font-size:11px;color:#9ca3af;margin-top:14px;">A job is only marked "applied" when the website shows a confirmation.</div>
+</td></tr>
+</table>
+</body>
+</html>

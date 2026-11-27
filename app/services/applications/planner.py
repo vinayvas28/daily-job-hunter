@@ -23,6 +23,7 @@ class Act:
     LEAVE_BLANK = "LEAVE_BLANK"
     NEEDS_INPUT = "NEEDS_INPUT"
     CONSENT_ON_APPROVAL = "CONSENT_ON_APPROVAL"  # ticked only when you approve submission (Phase 6b)
+    CONSENT_TICKED = "CONSENT_TICKED"            # submission run: an approved declaration, now ticked
 
 
 @dataclass

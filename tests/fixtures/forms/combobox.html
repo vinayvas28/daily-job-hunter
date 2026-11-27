@@ -10,14 +10,16 @@
 <script>
 const CITIES = ['Gurugram, Haryana, India', 'Gurgaon (old name), India', 'Bengaluru, Karnataka, India', 'Pune, Maharashtra, India'];
 const input = document.getElementById('loc'), list = document.getElementById('list');
-input.addEventListener('input', () => {
-  const q = input.value.toLowerCase();
+// Like react-select: typing filters; ArrowDown with an empty box opens the full list.
+input.addEventListener('keydown', e => { if (e.key === 'ArrowDown' && !input.value) render(''); });
+input.addEventListener('input', () => render(input.value.toLowerCase()));
+function render(q) {
   list.innerHTML = '';
-  for (const c of CITIES.filter(c => q && c.toLowerCase().startsWith(q))) {
+  for (const c of CITIES.filter(c => !q || c.toLowerCase().startsWith(q))) {
     const li = document.createElement('li'); li.setAttribute('role', 'option'); li.textContent = c;
     li.addEventListener('click', () => { input.value = c; list.hidden = true; input.setAttribute('aria-expanded', 'false'); });
     list.appendChild(li);
   }
   list.hidden = !list.children.length; input.setAttribute('aria-expanded', String(!list.hidden));
-});
+}
 </script></body></html>

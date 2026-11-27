@@ -15,6 +15,7 @@ class EmailKind:
     NOTIFICATION = "NOTIFICATION"  # Phase 7: application status emails
     COMMAND_REPLY = "COMMAND_REPLY"  # Phase 5: answer to an emailed command
     APPLICATION_REVIEW = "APPLICATION_REVIEW"  # Phase 6: prepared form for your approval / input
+    APPLICATION_RESULT = "APPLICATION_RESULT"  # Phase 6b: submitted / failed / unverified (Module I)
 
 
 class EmailStatus:

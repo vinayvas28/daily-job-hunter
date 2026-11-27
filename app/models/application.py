@@ -15,8 +15,10 @@ class ApplicationStatus:
     AWAITING_APPROVAL = "AWAITING_APPROVAL"      # fully prepared, stopped before Submit
     MANUAL_ACTION_REQUIRED = "MANUAL_ACTION_REQUIRED"  # CAPTCHA / login / no form: apply yourself
     FAILED = "FAILED"                            # error while preparing (see error)
-    APPROVED = "APPROVED"                        # Phase 6b
-    APPLIED = "APPLIED"                          # Phase 6b: ONLY with verified confirmation
+    APPROVED = "APPROVED"                        # you approved; submission pending (re-checked first)
+    APPLIED = "APPLIED"                          # submitted AND a confirmation was seen
+    UNVERIFIED = "UNVERIFIED"                    # submit clicked, no clear confirmation: never resubmitted
+    SUPERSEDED = "SUPERSEDED"                    # form/answers changed after approval: a new review follows
 
 
 class Application(Base):
@@ -42,4 +44,7 @@ class Application(Base):
     prepared_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    confirmation: Mapped[str | None] = mapped_column(Text)
+    confirmation: Mapped[str | None] = mapped_column(Text)               # evidence text from the page
+    confirmation_number: Mapped[str | None] = mapped_column(String(100))
+    submit_attempts: Mapped[int] = mapped_column(Integer, default=0)     # runs that failed BEFORE clicking submit
+    result_email_id: Mapped[int | None] = mapped_column(ForeignKey("email_messages.id"))

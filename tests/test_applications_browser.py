@@ -130,6 +130,15 @@ def test_combobox_picks_the_single_matching_option(book, tmp_path):
     assert by_label(r)["Location (City)"].shown == "Gurugram, Haryana, India"
 
 
+def test_combobox_without_matching_option_lists_the_choices(book, tmp_path):
+    """Real Zscaler case: the answer ("Social media") isn't an option. Never guessed; the choices are shown."""
+    book._values["city"] = Answer("Mumbai", "profile")  # the demo list has no Mumbai
+    r = run("combobox.html", book, tmp_path)
+    f = by_label(r)["Location (City)"]
+    assert f.action == "NEEDS_INPUT" and f.shown == ""
+    assert 'no option matches "Mumbai"' in f.reason and "Pune, Maharashtra, India" in f.reason
+
+
 def test_submit_like_buttons_are_never_clicked(book, tmp_path):
     from playwright.sync_api import sync_playwright
 

@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- DEMO FORM: like Zscaler's Greenhouse page. After clicking, the button turns into a spinner for ~4 s, then the
+     confirmation appears. Judging immediately would miss it (the real bug); waiting must find it. -->
+<html lang="en"><head><meta charset="utf-8"><title>SlowCo</title></head>
+<body><form id="f">
+<label for="fn">First Name *</label><input id="fn" required>
+<button id="go" type="submit">Submit application</button></form>
+<script>
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const b = document.getElementById('go');
+  b.disabled = true; b.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+  setTimeout(() => { document.body.innerHTML = '<h1>Thank you for applying!</h1><p>Your application has been received.</p>'; }, 4000);
+});
+</script></body></html>

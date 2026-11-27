@@ -7,13 +7,23 @@ ApplicationRequest for Phase 6, which always asks for approval before submitting
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ApplicationRequest, CommandOutcome, Job, JobStatus, RequestStatus
+from app.models import (
+    Application,
+    ApplicationRequest,
+    ApplicationStatus,
+    CommandOutcome,
+    EmailMessage,
+    EmailStatus,
+    Job,
+    JobStatus,
+    RequestStatus,
+)
 from app.services.ai_analysis import current_analysis
 from app.services.commands.parsing import JOB_ACTIONS, Action, Command, Unclear
 from app.services.profile import get_profile
@@ -28,6 +38,7 @@ HELP_LINES = [
     ("APPLY JOB-001, JOB-003", "prepare several applications"),
     ("DETAILS JOB-002", "full analysis of a job"),
     ("SHOW REQUIREMENTS JOB-001", "every requirement and how you match it"),
+    ("APPROVE JOB-001", "submit a prepared application you've reviewed (exact command only)"),
     ("UPDATE PROFILE", "how to update your profile"),
     ("HELP", "this list"),
 ]
@@ -50,10 +61,12 @@ class ActionResult:
 
 
 class CommandExecutor:
-    def __init__(self, session: Session, project_root: Path, now: datetime) -> None:
+    def __init__(self, session: Session, project_root: Path, now: datetime,
+                 message_received_at: datetime | None = None) -> None:
         self.session = session
         self.project_root = project_root
         self.now = now
+        self.message_received_at = message_received_at
 
     # ------------------------------------------------------------------ dispatch
     def execute(self, command: Command) -> list[ActionResult]:
@@ -74,6 +87,8 @@ class CommandExecutor:
             return self._result(command, number, CommandOutcome.REJECTED, f"{ref(number)} doesn't exist.")
         if command.action == Action.APPLY:
             return self._apply(command, job)
+        if command.action == Action.APPROVE:
+            return self._approve(command, job)
         if command.action == Action.DETAILS:
             return self._details(command, job)
         return self._requirements(command, job)
@@ -100,6 +115,41 @@ class CommandExecutor:
         return self._result(command, job.id, CommandOutcome.ACCEPTED,
                             f"{label}: application request queued.",
                             info={"link": safe_url(job.apply_url) or safe_url(job.url)})
+
+    # ------------------------------------------------------------------ APPROVE
+    def _approve(self, command: Command, job: Job) -> ActionResult:
+        """Approve the LATEST prepared attempt, only if you were sent its review first.
+        Nothing is submitted here: submission re-checks every value first (submit-approved)."""
+        label = f"{job.public_id} {job.title} at {job.company}"
+        app = self.session.scalars(select(Application).where(Application.job_id == job.id)
+                                   .order_by(Application.id.desc())).first()
+        if app is None:
+            return self._result(command, job.id, CommandOutcome.REJECTED,
+                                f"{label}: there's no prepared application to approve yet.")
+        if job.status == JobStatus.APPLIED or app.status == ApplicationStatus.APPLIED:
+            return self._result(command, job.id, CommandOutcome.DUPLICATE, f"{label}: already applied.")
+        if app.status == ApplicationStatus.APPROVED:
+            return self._result(command, job.id, CommandOutcome.DUPLICATE,
+                                f"{label}: already approved; submission is pending.")
+        if app.status != ApplicationStatus.AWAITING_APPROVAL:
+            why = {ApplicationStatus.NEEDS_INPUT: "some required questions still need your answers",
+                   ApplicationStatus.MANUAL_ACTION_REQUIRED: "it has to be submitted by you on the website"}
+            return self._result(command, job.id, CommandOutcome.REJECTED,
+                                f"{label}: can't approve, {why.get(app.status, f'its status is {app.status}')}.")
+        review = self.session.get(EmailMessage, app.review_email_id) if app.review_email_id else None
+        if review is None or review.status != EmailStatus.SENT or review.sent_at is None:
+            return self._result(command, job.id, CommandOutcome.REJECTED,
+                                f"{label}: the review email for this attempt wasn't delivered, so it can't be approved.")
+        if self.message_received_at is not None and _utc(self.message_received_at) < _utc(review.sent_at):
+            return self._result(command, job.id, CommandOutcome.REJECTED,
+                                f"{label}: your approval was sent before the latest review email. "
+                                "Please check that email, then approve again.")
+        app.status, app.approved_at = ApplicationStatus.APPROVED, self.now
+        app.notes = [*(app.notes or []), f"Approved by email at {self.now.isoformat(timespec='minutes')}"]
+        self.session.flush()
+        return self._result(command, job.id, CommandOutcome.ACCEPTED,
+                            f"{label}: approved. Before submitting, every value is checked against the version "
+                            "you reviewed; if anything differs you'll get a new review instead.")
 
     def missing_profile_info(self) -> list[str]:
         """Information an application will need that the profile doesn't have yet."""
@@ -149,6 +199,10 @@ class CommandExecutor:
             for e in a.evidence
         ]
         return self._result(command, job.id, CommandOutcome.INFO_SENT, f"{job.public_id}: requirements", info=info)
+
+
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 def _job_info(job: Job) -> dict:

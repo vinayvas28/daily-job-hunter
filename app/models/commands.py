@@ -34,6 +34,7 @@ class CommandOutcome:
 class RequestStatus:
     REQUESTED = "REQUESTED"            # waiting for Phase 6 browser automation
     CANCELLED = "CANCELLED"
+    COMPLETED = "COMPLETED"            # application submitted and confirmed
 
 
 class InboundMessage(Base):

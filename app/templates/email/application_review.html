@@ -12,8 +12,10 @@
   {% if status == 'AWAITING_APPROVAL' %}
   <div style="padding:10px 12px;background:#ecfdf5;border-left:4px solid #15803d;margin-bottom:14px;">
     <strong>The form is filled in and was NOT submitted.</strong> The assistant stopped before the "{{ submit_label }}" button.
-    Please check every value below and the attached screenshots. Approving and submitting come in the next update;
-    until then you can also apply yourself using the link.
+    Please check every value below, the declarations and the attached screenshots. To submit, reply with exactly:
+    <div style="font-family:Consolas,monospace;font-weight:700;margin:6px 0;">APPROVE {{ public_id }}</div>
+    Before submitting, the form is filled again and compared with this email; if anything differs you get a new review
+    instead. Or apply yourself using the link.
   </div>
   {% elif status == 'NEEDS_INPUT' %}
   <div style="padding:10px 12px;background:#fffbeb;border-left:4px solid #b45309;margin-bottom:14px;">
@@ -52,7 +54,7 @@
   {% endif %}
 
   {% if consent %}
-  <div style="font-weight:600;margin:14px 0 4px;">Declarations (NOT ticked; ticked only if you approve)</div>
+  <div style="font-weight:600;margin:14px 0 4px;">Declarations (NOT ticked now; approving means you make these declarations and they get ticked)</div>
   <ul style="margin:0;padding-left:18px;font-size:13px;">{% for c in consent %}<li>{{ c }}</li>{% endfor %}</ul>
   {% endif %}
 

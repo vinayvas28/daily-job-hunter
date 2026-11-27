@@ -132,7 +132,7 @@ class ReplyProcessor:
 
         session = self.session_factory()
         try:
-            executor = CommandExecutor(session, self.settings.project_root, self.now())
+            executor = CommandExecutor(session, self.settings.project_root, self.now(), email.received_at)
             results: list[ActionResult] = [r for cmd in parsed.commands for r in executor.execute(cmd)]
             results += [executor.clarify(u, suggestions[u.raw]) for u in parsed.unclear]
             accepted_apply = any(r.command == Action.APPLY and r.outcome == CommandOutcome.ACCEPTED for r in results)

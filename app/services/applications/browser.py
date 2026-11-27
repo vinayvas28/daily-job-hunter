@@ -95,6 +95,109 @@ def find_buttons(page) -> list[dict]:
     return page.evaluate(_BUTTONS_JS)
 
 
+# ---------------------------------------------------------------- submission (Phase 6b)
+class SubmitOutcome:
+    CONFIRMED = "CONFIRMED"      # clicked once and the page confirms receipt
+    UNVERIFIED = "UNVERIFIED"    # clicked, but no clear evidence: never resubmit automatically
+    REJECTED = "REJECTED"        # clicked, and the form reported errors
+    CHANGED = "CHANGED"          # NOT clicked: the form or the values differ from what you approved
+    BLOCKED = "BLOCKED"          # CAPTCHA / login (before or after the click): apply yourself
+    FAILED = "FAILED"            # NOT clicked: browser/page error (safe to retry)
+    DRY_RUN_OK = "DRY_RUN_OK"    # dry run: everything matched; stopped before the click
+
+
+@dataclass(frozen=True)
+class ApprovedForm:
+    fields: list[dict]           # the snapshot shown in the review you approved
+    consent_items: list[str]
+    submit_label: str
+
+
+@dataclass
+class SubmitResult:
+    outcome: str
+    prepared: PrepareResult
+    clicked: bool = False
+    final_url: str = ""
+    differences: list[str] = field(default_factory=list)
+    confirmation: str | None = None
+    confirmation_number: str | None = None
+    detail: str = ""
+    screenshots: list[str] = field(default_factory=list)
+    waited_seconds: float = 0
+
+
+_BUTTON_STATE_JS = r"""
+(sel) => {
+  const b = document.querySelector(sel);
+  if (!b) return {exists: false, busy: false, label: ''};
+  const label = (b.innerText || b.value || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+  const busy = b.disabled || b.getAttribute('aria-busy') === 'true' || b.getAttribute('aria-disabled') === 'true'
+               || !!b.querySelector('[class*=spin], [class*=load], [role=progressbar], svg animateTransform');
+  return {exists: true, busy, label};
+}
+"""
+
+
+_COMPARABLE = {Act.FILL, Act.SELECT, Act.UPLOAD, Act.CHECK, Act.NEEDS_INPUT, Act.CONSENT_ON_APPROVAL, Act.CONSENT_TICKED}
+
+
+def compare_with_approved(approved: ApprovedForm, now: PrepareResult) -> list[str]:
+    """Every difference between the reviewed snapshot and the re-filled form. Empty = identical.
+
+    Compared: the set of fields (by page + label), each field's action and value, the
+    declarations, and the submit button. Optional blank fields only need to still exist.
+    """
+    def norm_action(action: str) -> str:
+        return Act.CONSENT_ON_APPROVAL if action == Act.CONSENT_TICKED else action
+
+    before = {(f["page"], f["label"]): f for f in approved.fields}
+    after = {(f.page, f.label): f for f in now.fields}
+    diffs = [f'field no longer on the form: "{lbl}"' for (_, lbl) in sorted(before.keys() - after.keys())]
+    diffs += [f'new field on the form: "{lbl}"' for (_, lbl) in sorted(after.keys() - before.keys())]
+    for key in sorted(before.keys() & after.keys()):
+        a, b = before[key], after[key]
+        if norm_action(a["action"]) != norm_action(b.action):
+            diffs.append(f'"{key[1]}": was {a["action"]}, now {b.action}')
+        elif a["action"] in _COMPARABLE and (a.get("value") or "") != (b.value or "") \
+                and norm_action(a["action"]) != Act.CONSENT_ON_APPROVAL:
+            diffs.append(f'"{key[1]}": approved "{a.get("value")}", now "{b.value}"')
+    if now.needs_input:
+        diffs.append("required questions without an answer: " + ", ".join(f.label for f in now.needs_input))
+    if now.submit_label != approved.submit_label:
+        diffs.append(f'submit button was "{approved.submit_label}", now "{now.submit_label}"')
+    return diffs
+
+
+def click_submit(page, button: dict, approved_label: str) -> None:
+    """The ONLY function that clicks a submit button, and only the one you approved."""
+    if button["label"] != approved_label or not SUBMIT_RE.search(button["label"]):
+        raise SubmitGuardError(f'refusing to click "{button["label"]}" (approved: "{approved_label}")')
+    page.locator(f'[data-djh-btn="{button["id"]}"]').click()
+
+
+_EVIDENCE_JS = r"""
+() => {
+  const vis = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                      return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const errors = [];
+  for (const el of document.querySelectorAll('[aria-invalid=true], .error, .errors, .field-error, .invalid-feedback, [role=alert]')) {
+    if (!vis(el)) continue;
+    const t = (el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+    if (t && t.length < 300 && !/thank/i.test(t)) errors.push(t);
+  }
+  return {errors: [...new Set(errors)], text: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 20000)};
+}
+"""
+_CONFIRM_RE = re.compile(
+    r"thank(s| you) for (applying|your application|your interest)|application (has been |was )?(received|submitted)|"
+    r"we('ve| have) received your application|your application (is|has been) (complete|submitted|received)|"
+    r"application submitted|successfully (applied|submitted)", re.I)
+_CONFIRM_URL_RE = re.compile(r"(confirmation|thank[-_]?you|submitted|application[-_]?complete|success)", re.I)
+_NUMBER_RE = re.compile(r"\b(confirmation|reference|application)\s*(?:number|no\.?|id|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{3,})",
+                        re.I)
+
+
 def click_navigation(page, button: dict) -> None:
     """The only way this module clicks a button. Refuses anything submit-like."""
     if SUBMIT_RE.search(button["label"]) or not NEXT_RE.search(button["label"]):
@@ -143,34 +246,39 @@ def _choose_combobox(page, plan: FieldPlan, timeout_ms: int) -> None:
     options = page.get_by_role("option")
     try:
         options.first.wait_for(state="visible", timeout=min(timeout_ms, 5000))
-    except Exception:  # noqa: BLE001
-        page.keyboard.press("Escape")
-        raise ValueError("no options appeared")
+    except Exception:  # noqa: BLE001 - typing filtered everything out: look at the full list instead
+        if loc.evaluate("el => el.tagName === 'INPUT'"):
+            loc.fill("", timeout=timeout_ms)
+        page.keyboard.press("ArrowDown")
+        try:
+            options.first.wait_for(state="visible", timeout=min(timeout_ms, 5000))
+        except Exception:  # noqa: BLE001
+            page.keyboard.press("Escape")
+            raise ValueError("the list showed no options")
     from app.services.applications.detect import Option
 
     labels = [t.strip() for t in options.all_inner_texts()]
     choice = match_option([Option(lbl, str(i)) for i, lbl in enumerate(labels)], plan.value)
     if choice is None:
         page.keyboard.press("Escape")
-        raise ValueError(f"no single option matches \"{plan.value}\" (saw: {', '.join(labels[:5])})")
+        raise ValueError(f'no option matches "{plan.value}"; the options are: {", ".join(labels[:15])}')
     options.nth(int(choice.idx)).click(timeout=timeout_ms)
     plan.value = choice.label
 
 
 class ApplicationBrowser:
     def __init__(self, headless: bool = True, timeout_seconds: float = 30, max_pages: int = 6,
-                 screenshot_dir: Path | None = None) -> None:
+                 screenshot_dir: Path | None = None, submit_wait_seconds: float = 60) -> None:
         self.headless = headless
+        self.submit_wait_ms = int(submit_wait_seconds * 1000)
         self.timeout_ms = int(timeout_seconds * 1000)
         self.max_pages = max_pages
         self.screenshot_dir = screenshot_dir
 
-    def prepare(self, url: str, book: AnswerBook, tag: str = "form") -> PrepareResult:
-        from playwright.sync_api import Error as PlaywrightError
-        from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    def _session(self, work) -> None:
+        """Run ``work(page)`` in a fresh, isolated browser; always closes it."""
         from playwright.sync_api import sync_playwright
 
-        result = PrepareResult(outcome=Outcome.FAILED, url=url)
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=self.headless)
             try:
@@ -179,16 +287,151 @@ class ApplicationBrowser:
                 page = context.new_page()
                 page.set_default_timeout(self.timeout_ms)
                 page.on("dialog", lambda d: d.dismiss())
-                self._run(page, url, book, tag, result)
-            except SubmitGuardError as exc:
-                result.outcome, result.error = Outcome.FAILED, str(exc)
-            except PlaywrightTimeout as exc:
-                result.outcome, result.error = Outcome.FAILED, f"timed out: {str(exc).splitlines()[0][:200]}"
-            except PlaywrightError as exc:
-                result.outcome, result.error = Outcome.FAILED, f"browser error: {str(exc).splitlines()[0][:200]}"
+                work(page)
             finally:
                 browser.close()
+
+    def prepare(self, url: str, book: AnswerBook, tag: str = "form") -> PrepareResult:
+        from playwright.sync_api import Error as PlaywrightError
+        from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+        result = PrepareResult(outcome=Outcome.FAILED, url=url)
+        try:
+            self._session(lambda page: self._run(page, url, book, tag, result))
+        except SubmitGuardError as exc:
+            result.outcome, result.error = Outcome.FAILED, str(exc)
+        except PlaywrightTimeout as exc:
+            result.outcome, result.error = Outcome.FAILED, f"timed out: {str(exc).splitlines()[0][:200]}"
+        except PlaywrightError as exc:
+            result.outcome, result.error = Outcome.FAILED, f"browser error: {str(exc).splitlines()[0][:200]}"
         return result
+
+    def submit(self, url: str, book: AnswerBook, approved: ApprovedForm, tag: str = "form",
+               dry_run: bool = False) -> SubmitResult:
+        """Re-fill, verify against the approved snapshot, tick approved declarations, click the
+        approved submit button ONCE, and look for evidence. ``dry_run`` stops before the click."""
+        from playwright.sync_api import Error as PlaywrightError
+        from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+        prepared = PrepareResult(outcome=Outcome.FAILED, url=url)
+        out = SubmitResult(outcome=SubmitOutcome.FAILED, prepared=prepared)
+
+        def work(page):
+            self._run(page, url, book, tag, prepared, approved_consent=set(approved.consent_items))
+            out.final_url = prepared.final_url
+            if prepared.outcome == Outcome.BLOCKED:
+                out.outcome, out.detail = SubmitOutcome.BLOCKED, prepared.blocker.detail
+                return
+            if prepared.outcome == Outcome.FAILED:
+                out.outcome, out.detail = SubmitOutcome.FAILED, prepared.error or "could not re-fill the form"
+                return
+            out.differences = compare_with_approved(approved, prepared)
+            if out.differences:
+                out.outcome, out.detail = SubmitOutcome.CHANGED, "; ".join(out.differences[:8])
+                return
+            unapproved = [f.label for f in prepared.fields if f.action == Act.CONSENT_ON_APPROVAL]
+            if unapproved:
+                out.outcome = SubmitOutcome.CHANGED
+                out.detail = "declarations you haven't approved: " + "; ".join(unapproved)
+                return
+            button = next((b for b in find_buttons(page) if b["label"] == approved.submit_label), None)
+            if button is None:
+                out.outcome, out.detail = SubmitOutcome.CHANGED, f'the approved button "{approved.submit_label}" is gone'
+                return
+            invalid = page.locator(f'[data-djh-btn="{button["id"]}"]').evaluate(
+                "b => b.form && !b.form.checkValidity() ? [...b.form.querySelectorAll(':invalid')]"
+                ".map(e => e.getAttribute('aria-label') || e.name || e.id || e.type).slice(0, 8) : []")
+            if invalid:
+                # The browser itself would refuse to submit: don't click into a silent failure.
+                out.outcome = SubmitOutcome.FAILED
+                out.detail = "the form isn't complete according to the website: " + ", ".join(invalid)
+                return
+            if dry_run:
+                out.outcome, out.detail = SubmitOutcome.DRY_RUN_OK, f'ready to click "{button["label"]}"'
+                return
+            start_url = page.url
+            before_text = page.evaluate(_EVIDENCE_JS)["text"]  # evidence must be NEW after the click
+            click_submit(page, button, approved.submit_label)
+            out.clicked = True
+            out.waited_seconds = self._wait_for_response(page, button, approved.submit_label, start_url, before_text)
+            out.final_url = page.url
+            self._shot(page, f"{tag}-after-submit", 1, prepared)
+            self._judge(page, start_url, before_text, out)
+
+        try:
+            self._session(work)
+        except SubmitGuardError as exc:
+            out.outcome, out.detail = (SubmitOutcome.UNVERIFIED if out.clicked else SubmitOutcome.FAILED), str(exc)
+        except (PlaywrightTimeout, PlaywrightError) as exc:
+            # After the click we can't know whether the employer received it: never treat as "not sent".
+            out.outcome = SubmitOutcome.UNVERIFIED if out.clicked else SubmitOutcome.FAILED
+            out.detail = f"browser error: {str(exc).splitlines()[0][:200]}"
+        out.screenshots = list(prepared.screenshots)
+        return out
+
+    def _wait_for_response(self, page, button: dict, label: str, start_url: str, before_text: str) -> float:
+        """After the click, wait until the website has finished responding, up to submit_wait_seconds.
+
+        Done when: the page navigated, a NEW confirmation or an error appeared, a blocker appeared,
+        or the submit button is back to normal (its label, enabled, not busy) for 3 checks in a row.
+        A spinner / disabled / missing-label button means "still sending": keep waiting. (Real case:
+        Zscaler's button was still spinning when the first version judged the page.)
+        """
+        import time
+
+        start, idle = time.monotonic(), 0
+        selector = f'[data-djh-btn="{button["id"]}"]'
+        before_hits = {m.group(0).lower() for m in _CONFIRM_RE.finditer(before_text)}
+        page.wait_for_timeout(1000)
+        while (time.monotonic() - start) * 1000 < self.submit_wait_ms:
+            try:
+                if page.url != start_url:
+                    try:
+                        page.wait_for_load_state("load", timeout=min(self.timeout_ms, 15000))
+                    except Exception:  # noqa: BLE001
+                        pass
+                    self._settle(page)
+                    break
+                evidence = page.evaluate(_EVIDENCE_JS)
+                if evidence["errors"] or find_blocker(page) or any(
+                        m.group(0).lower() not in before_hits for m in _CONFIRM_RE.finditer(evidence["text"])):
+                    break
+                state = page.evaluate(_BUTTON_STATE_JS, selector)
+            except Exception:  # noqa: BLE001 - navigation in progress destroys the context: try again
+                page.wait_for_timeout(500)
+                continue
+            idle = idle + 1 if state["exists"] and not state["busy"] and state["label"] == label else 0
+            if idle >= 3:
+                break
+            page.wait_for_timeout(1000)
+        return round(time.monotonic() - start, 1)
+
+    def _judge(self, page, start_url: str, before_text: str, out: SubmitResult) -> None:
+        """Decide from what the page shows, most conclusive evidence first. Confirmation text
+        only counts if it was NOT already on the page before the click (many postings say
+        "Thank you for your interest" before anyone applies)."""
+        blocker = find_blocker(page)
+        if blocker:
+            out.outcome, out.detail = SubmitOutcome.BLOCKED, f"after clicking submit: {blocker.detail}"
+            return
+        evidence = page.evaluate(_EVIDENCE_JS)
+        if evidence["errors"]:
+            out.outcome = SubmitOutcome.REJECTED
+            out.detail = "the form showed errors: " + "; ".join(evidence["errors"][:5])
+            return
+        text = evidence["text"]
+        before_hits = {m.group(0).lower() for m in _CONFIRM_RE.finditer(before_text)}
+        hit = next((m for m in _CONFIRM_RE.finditer(text) if m.group(0).lower() not in before_hits), None)
+        url_hit = _CONFIRM_URL_RE.search(page.url) and not _CONFIRM_URL_RE.search(start_url) and page.url != start_url
+        if hit or url_hit:
+            out.outcome = SubmitOutcome.CONFIRMED
+            out.confirmation = (text[max(0, hit.start() - 80): hit.end() + 160].strip() if hit
+                                else f"confirmation page: {page.url}")[:500]
+            number = _NUMBER_RE.search(text)
+            out.confirmation_number = number.group(2) if number else None
+            return
+        out.outcome = SubmitOutcome.UNVERIFIED
+        out.detail = "no confirmation message or confirmation page was found"
 
     # ------------------------------------------------------------------ internals
     def _settle(self, page) -> None:
@@ -205,7 +448,17 @@ class ApplicationBrowser:
         page.screenshot(path=str(path), full_page=True)
         result.screenshots.append(str(path))
 
-    def _run(self, page, url: str, book: AnswerBook, tag: str, result: PrepareResult) -> None:
+    def _tick_approved(self, page, plans: list[FieldPlan], approved: set[str]) -> None:
+        """Submission only: tick declarations whose exact label you approved."""
+        for plan in plans:
+            if plan.action == Act.CONSENT_ON_APPROVAL and plan.label in approved:
+                page.locator(plan.field.selector).check(timeout=self.timeout_ms)
+                if not page.locator(plan.field.selector).is_checked():
+                    raise SubmitGuardError(f'could not tick approved declaration "{plan.label}"')
+                plan.action, plan.value = Act.CONSENT_TICKED, "checked"
+
+    def _run(self, page, url: str, book: AnswerBook, tag: str, result: PrepareResult,
+             approved_consent: set[str] | None = None) -> None:
         page.goto(url, wait_until="domcontentloaded")
         self._settle(page)
         if self._blocked(page, tag, result):
@@ -230,7 +483,10 @@ class ApplicationBrowser:
                         _execute(page, plan, self.timeout_ms)
                     except Exception as exc:  # noqa: BLE001 - one field failing must not hide the rest
                         plan.action = Act.NEEDS_INPUT if plan.field.required else Act.LEAVE_BLANK
-                        plan.reason = f"could not fill automatically: {str(exc).splitlines()[0][:120]}"
+                        plan.reason = f"could not fill automatically: {str(exc).splitlines()[0][:300]}"
+            if approved_consent is not None:
+                self._tick_approved(page, plans, approved_consent)
+            for plan in plans:
                 shown = _read_back(page, plan) if plan.action not in (Act.LEAVE_BLANK, Act.NEEDS_INPUT,
                                                                        Act.CONSENT_ON_APPROVAL) else ""
                 result.fields.append(FilledField(number, plan.label, plan.action, plan.value, shown, plan.source,

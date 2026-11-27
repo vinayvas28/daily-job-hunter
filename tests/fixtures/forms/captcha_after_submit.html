@@ -1,0 +1,7 @@
+<!doctype html>
+<!-- DEMO FORM: clicking submit pops up a visible CAPTCHA challenge. Must be BLOCKED (apply manually). -->
+<html lang="en"><head><meta charset="utf-8"><title>LateCaptchaCo</title></head>
+<body><form onsubmit="event.preventDefault(); const f=document.createElement('iframe'); f.width=304; f.height=400;
+  f.src='https://www.google.com/recaptcha/api2/bframe?k=demo'; document.body.appendChild(f);">
+<label for="fn">First Name *</label><input id="fn" required>
+<button type="submit">Submit application</button></form></body></html>

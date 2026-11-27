@@ -211,6 +211,9 @@ class ApplicationsSection(BaseModel):
     max_pages: int = Field(default=6, ge=1, le=20)
     max_per_run: int = Field(default=3, ge=1, le=20)
     attach_screenshots: int = Field(default=2, ge=0, le=6)  # in the review email
+    submission_enabled: bool = True     # master switch: false = approvals are recorded but nothing is submitted
+    max_submit_attempts: int = Field(default=3, ge=1, le=10)  # failures BEFORE clicking submit; then give up
+    submit_wait_seconds: int = Field(default=60, ge=5, le=300)  # how long to wait for the site after clicking submit
 
 
 class AppConfig(BaseModel):

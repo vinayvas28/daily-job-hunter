@@ -4,7 +4,8 @@ A personal AI job-search assistant. It finds new jobs that match your profile,
 scores them with Claude, emails you the best three each morning, and prepares
 applications that you approve before anything is submitted.
 
-**Status:** Phase 1 (foundation and profile) and Phase 2 (job discovery) are complete. See
+**Status:** Phases 1–6 are complete: profile, discovery, hybrid analysis, the daily email, reply
+commands, and preparing, approving and submitting applications. Phases 7–8 are next. See
 [docs/PROJECT_PROGRESS.md](docs/PROJECT_PROGRESS.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -201,6 +202,26 @@ copy config\answers.example.yaml data\private\answers.yaml          # then fill 
 Tip: write `Yes`/`No` as you like; they reach forms as "Yes"/"No". If you
 update `answers.yaml`, applications waiting for input are prepared again
 automatically on the next run.
+
+### Approving and submitting
+
+When a review email says the form is ready, reply with exactly
+`APPROVE JOB-012` (sentences like "I approve" are not accepted for this one).
+Then:
+
+```powershell
+.venv\Scripts\python -m app.cli process-replies               # records your approval
+.venv\Scripts\python -m app.cli submit-approved --dry-run     # re-fills and checks; does NOT click submit
+.venv\Scripts\python -m app.cli submit-approved               # submits, verifies, emails you the result
+```
+
+Before submitting, the form is filled again and compared with the review you
+approved. If anything differs, nothing is submitted and you get a new review.
+Only the declarations listed in that review are ticked, and the submit button
+is clicked once. A job is marked **APPLIED only when the website shows a new
+confirmation**. Without one it's "unverified": never resubmitted, so you check
+your inbox. Switch submission off entirely with
+`applications.submission_enabled: false` in `config.yaml`.
 
 ## Where things live
 

@@ -18,7 +18,7 @@ from app.services.ai_analysis.base import AnalysisError
 from app.services.commands.parsing import JOB_ACTIONS, Action, Unclear, job_numbers
 
 logger = logging.getLogger(__name__)
-_ACTION_WORDS = {Action.APPLY: "APPLY", Action.DETAILS: "DETAILS",
+_ACTION_WORDS = {Action.APPLY: "APPLY", Action.DETAILS: "DETAILS", Action.APPROVE: "APPROVE",
                  Action.SHOW_REQUIREMENTS: "SHOW REQUIREMENTS", Action.UPDATE_PROFILE: "UPDATE PROFILE"}
 
 

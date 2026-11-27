@@ -1,0 +1,8 @@
+<!doctype html>
+<!-- DEMO FORM: the posting already says "Thank you for your interest" BEFORE submitting; submitting shows nothing.
+     Must be UNVERIFIED, never CONFIRMED. -->
+<html lang="en"><head><meta charset="utf-8"><title>InterestCo</title></head>
+<body><p>Thank you for your interest in InterestCo! Please complete the form below.</p>
+<form onsubmit="event.preventDefault(); document.body.setAttribute('data-submitted','yes');">
+<label for="fn">First Name *</label><input id="fn" required>
+<button type="submit">Submit application</button></form></body></html>
