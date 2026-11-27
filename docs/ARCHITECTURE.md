@@ -227,6 +227,35 @@ navigated, showed a new confirmation/error, or the button is back to normal (≤
 **Why must evidence be new?** Postings often say "Thank you for your interest"
 before anyone applies; counting it would mark jobs APPLIED without proof.
 
+## Tracking, monitoring and recovery (Phase 7)
+
+**Audit trail.** `job_events` gets one row per status change of a job or application (from, to,
+when, actor, reason). It is written by an `after_flush` hook on the SQLAlchemy Session, not by
+calls scattered through the code, so no change can be missed, and the row commits or rolls back
+with the change itself. The actor is the running task (`record_execution` sets a context
+variable); the reason comes from `set_status(obj, status, reason)`.
+
+**Crash safety for submission.** The submitter commits `SUBMITTING` *before* the browser starts.
+Only `APPROVED` applications are ever picked up, so a process that dies mid-submission can't cause
+a second submission. The monitor turns a stale `SUBMITTING` into `UNVERIFIED`.
+
+**Employer confirmations** (`tracking/monitor.py: match_confirmation`) need all of the following:
+received after `submitted_at`, sender on the company's domain or a known applicant-tracking system,
+DKIM/DMARC pass, the company is named, a "received your application" phrase, and the job title
+when several applications at that company are waiting. The Gmail query is narrow:
+`"<company>" after:<submitted epoch> -from:me`.
+
+**Outbox.** Review and result emails go through `outbox_sender`: on a Gmail error the MIME message
+is saved and retried by `monitor-applications` (up to `outbox_max_attempts`). The digest and reply
+emails don't use it, because they already retry without duplicates.
+
+| Recovery case | Detected by | Action |
+|---|---|---|
+| Task run still RUNNING after 6 h | execution_logs | marked FAILED |
+| SUBMITTING with no change for 2 h | last job_event | UNVERIFIED, job MANUAL_ACTION_REQUIRED, never retried |
+| Job IN_PROGRESS, no attempt waiting for input, no change for 2 h | last job_event | back to APPLICATION_REQUESTED |
+| Notification email failed | outbox file | resent; given up after 5 tries |
+
 ## Data model (Phase 1)
 
 ```

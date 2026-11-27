@@ -26,9 +26,10 @@ class Action:
     UPDATE_PROFILE = "UPDATE_PROFILE"
     HELP = "HELP"
     APPROVE = "APPROVE"  # submit a prepared application: accepted ONLY as the exact command
+    STATUS = "STATUS"    # where an application stands (read-only)
 
 
-JOB_ACTIONS = {Action.APPLY, Action.DETAILS, Action.SHOW_REQUIREMENTS, Action.APPROVE}
+JOB_ACTIONS = {Action.APPLY, Action.DETAILS, Action.SHOW_REQUIREMENTS, Action.APPROVE, Action.STATUS}
 
 # Accepts JOB-001, job-1, JOB 7, JOB001 (all mean the same job).
 _JOB_REF = re.compile(r"\bJOB[-\s]?0*(\d{1,6})\b", re.IGNORECASE)
@@ -38,11 +39,13 @@ _STRICT = [
     (Action.DETAILS, re.compile(rf"^details\s+({_LIST})$", re.I)),
     (Action.SHOW_REQUIREMENTS, re.compile(rf"^show\s+requirements\s+({_LIST})$", re.I)),
     (Action.APPROVE, re.compile(rf"^approve\s+({_LIST})$", re.I)),
+    (Action.STATUS, re.compile(rf"^status\s+({_LIST})$", re.I)),
     (Action.UPDATE_PROFILE, re.compile(r"^update\s+profile$", re.I)),
     (Action.HELP, re.compile(r"^(help|commands)$", re.I)),
 ]
 _INTENTS = [
     (Action.APPLY, re.compile(r"\bappl(y|ying|ication)\b", re.I)),
+    (Action.STATUS, re.compile(r"\bstatus\b|\bprogress\b", re.I)),
     (Action.SHOW_REQUIREMENTS, re.compile(r"\brequirements?\b", re.I)),
     (Action.DETAILS, re.compile(r"\b(details?|more info(rmation)?|tell me more)\b", re.I)),
     (Action.UPDATE_PROFILE, re.compile(r"\bupdate\b.*\bprofile\b|\bprofile\b.*\bupdate\b", re.I)),

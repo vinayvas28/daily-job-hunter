@@ -4,8 +4,9 @@ A personal AI job-search assistant. It finds new jobs that match your profile,
 scores them with Claude, emails you the best three each morning, and prepares
 applications that you approve before anything is submitted.
 
-**Status:** Phases 1–6 are complete: profile, discovery, hybrid analysis, the daily email, reply
-commands, and preparing, approving and submitting applications. Phases 7–8 are next. See
+**Status:** Phases 1–7 are complete: profile, discovery, hybrid analysis, the daily email, reply
+commands, preparing, approving and submitting applications, and tracking. Phase 8 (dashboard controls
+and Task Scheduler) is next. See
 [docs/PROJECT_PROGRESS.md](docs/PROJECT_PROGRESS.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -154,6 +155,8 @@ Reply to a digest (or email yourself) with one command per line:
 | `APPLY JOB-001` / `APPLY JOB-001, JOB-003` | Queues an application request (nothing is submitted without your approval) |
 | `DETAILS JOB-002` | Replies with the job's verified analysis |
 | `SHOW REQUIREMENTS JOB-001` | Replies with every requirement, its status and the evidence |
+| `STATUS JOB-012` | Replies with where the application stands: dates, attempts, evidence, recent changes |
+| `APPROVE JOB-012` | Submits a prepared application you've reviewed (exact command only) |
 | `UPDATE PROFILE` | Replies with how to update your profile (never changed by email) |
 | `HELP` | Lists the commands |
 
@@ -223,13 +226,42 @@ confirmation**. Without one it's "unverified": never resubmitted, so you check
 your inbox. Switch submission off entirely with
 `applications.submission_enabled: false` in `config.yaml`.
 
+## Tracking and monitoring
+
+Every status change of every job and application is recorded automatically:
+when, from what to what, by which command, and why. See it with
+`show-history JOB-012` or on the dashboard's **Applications** page.
+
+```powershell
+.venv\Scripts\python -m app.cli monitor-applications        # scheduled: monitoring + recovery (below)
+.venv\Scripts\python -m app.cli show-history JOB-012          # dates, attempts, evidence, full timeline
+.venv\Scripts\python -m app.cli record-manual-application JOB-012 --evidence "Zscaler confirmation email, 28 Nov"
+```
+
+`monitor-applications` does five things:
+
+1. **Employer confirmations.** For applications that are *unverified*, it looks for a
+   confirmation email received after the submission. The email must come from the company
+   or its job-application system, be authenticated by Gmail, name the company, and say the
+   application was received. Then the job becomes **APPLIED**, citing that email. It only
+   searches by company name and submission time; switch it off with
+   `tracking.read_employer_emails: false`.
+2. **Interrupted submissions** (crash, shutdown or sleep during submission) become *unverified*. They're
+   never retried, because submit may already have been clicked.
+3. **Interrupted preparations** are queued again.
+4. **Failed notification emails** (review and result) are kept in `data/private/outbox` and resent.
+5. **Crashed task runs** still marked "running" are closed as failed.
+
+If you applied yourself, or saw the confirmation, `record-manual-application` marks the job
+APPLIED. You must describe your evidence, and the record shows that it came from you.
+
 ## Where things live
 
 | Path | Contents | In Git? |
 |---|---|---|
 | `.env` | Secrets: session key, dashboard password hash, API keys later | **No** |
 | `config.yaml` | Non-personal app settings | Yes |
-| `data/private/` | Resume, profile, SQLite database, OAuth tokens | **No** |
+| `data/private/` | Resume, profile, answers, SQLite database, screenshots, email outbox | **No** |
 | `logs/app.log` | Application log (emails and phones redacted) | **No** |
 
 ## Changing the database schema

@@ -38,6 +38,7 @@ class TaskRun:
     """Handle passed to the body of ``record_execution`` to attach results."""
 
     def __init__(self) -> None:
+        self.id: int | None = None
         self.message: str | None = None
         self.details: dict[str, Any] = {}
 
@@ -56,9 +57,13 @@ def record_execution(factory: sessionmaker[Session], task_name: str) -> Iterator
         session.flush()
         entry_id = entry.id
 
+    from app.models.events import audit_actor
+
     run = TaskRun()
+    run.id = entry_id
     try:
-        yield run
+        with audit_actor(task_name):  # status changes made by this task are logged as done by it
+            yield run
     except BaseException as exc:
         with session_scope(factory) as session:
             entry = session.get(ExecutionLog, entry_id)

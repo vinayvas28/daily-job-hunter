@@ -13,6 +13,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models import set_status
 from app.models import (
     Application,
     ApplicationRequest,
@@ -37,6 +38,7 @@ HELP_LINES = [
     ("APPLY JOB-001", "prepare an application (you approve before anything is submitted)"),
     ("APPLY JOB-001, JOB-003", "prepare several applications"),
     ("DETAILS JOB-002", "full analysis of a job"),
+    ("STATUS JOB-012", "where an application stands: dates, attempts, evidence"),
     ("SHOW REQUIREMENTS JOB-001", "every requirement and how you match it"),
     ("APPROVE JOB-001", "submit a prepared application you've reviewed (exact command only)"),
     ("UPDATE PROFILE", "how to update your profile"),
@@ -91,6 +93,8 @@ class CommandExecutor:
             return self._approve(command, job)
         if command.action == Action.DETAILS:
             return self._details(command, job)
+        if command.action == Action.STATUS:
+            return self._status(command, job)
         return self._requirements(command, job)
 
     def _result(self, command: Command, number: int | None, outcome: str, detail: str, info=None) -> ActionResult:
@@ -110,7 +114,8 @@ class CommandExecutor:
             existing.status, existing.requested_at = RequestStatus.REQUESTED, self.now
         else:
             self.session.add(ApplicationRequest(job_id=job.id, status=RequestStatus.REQUESTED, requested_at=self.now))
-        job.status, job.application_requested_at = JobStatus.APPLICATION_REQUESTED, self.now
+        set_status(job, JobStatus.APPLICATION_REQUESTED, "you replied APPLY by email")
+        job.application_requested_at = self.now
         self.session.flush()
         return self._result(command, job.id, CommandOutcome.ACCEPTED,
                             f"{label}: application request queued.",
@@ -144,7 +149,8 @@ class CommandExecutor:
             return self._result(command, job.id, CommandOutcome.REJECTED,
                                 f"{label}: your approval was sent before the latest review email. "
                                 "Please check that email, then approve again.")
-        app.status, app.approved_at = ApplicationStatus.APPROVED, self.now
+        set_status(app, ApplicationStatus.APPROVED, "you replied APPROVE by email after the review")
+        app.approved_at = self.now
         app.notes = [*(app.notes or []), f"Approved by email at {self.now.isoformat(timespec='minutes')}"]
         self.session.flush()
         return self._result(command, job.id, CommandOutcome.ACCEPTED,
@@ -167,6 +173,24 @@ class CommandExecutor:
         return missing
 
     # ------------------------------------------------------------------ information
+    def _status(self, command: Command, job: Job) -> ActionResult:
+        from app.services.tracking import job_history
+
+        h = job_history(self.session, job.id)
+        latest = h.latest
+        info = {"job": _job_info(job), "status": {
+            "dates": [(label, d) for label, d in [("Discovered", h.discovered_at), ("Emailed to you", h.emailed_at),
+                                                  ("Application requested", h.requested_at),
+                                                  ("Submitted", h.submitted_at)] if d],
+            "attempts": len(h.applications),
+            "latest": latest.status if latest else None,
+            "confirmation": h.confirmation, "reference": h.confirmation_number,
+            "problem": h.error if job.status != JobStatus.APPLIED else None,
+            "recent": [(e.at, e.entity, e.to_status, e.reason) for e in h.events[-5:]],
+        }}
+        return self._result(command, job.id, CommandOutcome.INFO_SENT,
+                            f"{job.public_id}: {job.status.replace('_', ' ').lower()}", info=info)
+
     def _details(self, command: Command, job: Job) -> ActionResult:
         a = current_analysis(self.session, job.id)
         info = {"job": _job_info(job)}

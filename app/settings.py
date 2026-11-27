@@ -216,6 +216,18 @@ class ApplicationsSection(BaseModel):
     submit_wait_seconds: int = Field(default=60, ge=5, le=300)  # how long to wait for the site after clicking submit
 
 
+class TrackingSection(BaseModel):
+    """Application tracking, monitoring and error recovery (Module H / Phase 7)."""
+
+    model_config = ConfigDict(extra="forbid")
+    read_employer_emails: bool = True       # look for employer confirmations of UNVERIFIED applications
+    employer_email_lookback_days: int = Field(default=30, ge=1, le=180)
+    stale_in_progress_minutes: int = Field(default=120, ge=10, le=10080)  # preparation that never finished
+    stale_task_hours: int = Field(default=6, ge=1, le=168)                # task runs left RUNNING by a crash
+    outbox_dir: str = "data/private/outbox"  # notification emails that failed to send, retried later
+    outbox_max_attempts: int = Field(default=5, ge=1, le=50)
+
+
 class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     app: AppSection = AppSection()
@@ -226,6 +238,7 @@ class AppConfig(BaseModel):
     gmail: GmailSection = GmailSection()
     commands: CommandsSection = CommandsSection()
     applications: ApplicationsSection = ApplicationsSection()
+    tracking: TrackingSection = TrackingSection()
 
 
 def load_app_config(path: Path) -> AppConfig:

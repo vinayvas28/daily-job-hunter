@@ -128,6 +128,13 @@ class GmailInbox:
                 break
         return ids[:limit]
 
+    def search(self, query: str, limit: int = 20) -> list[str]:
+        """Message ids for a narrow Gmail query (used by monitor-applications for employer
+        confirmations: company name + after the submission time only)."""
+        resp = self._call(self._service.users().messages().list(userId="me", q=query, maxResults=min(limit, 100),
+                                                                 includeSpamTrash=False))
+        return [m["id"] for m in resp.get("messages", [])][:limit]
+
     def get(self, gmail_id: str) -> IncomingEmail:
         return parse_gmail_message(self._call(self._service.users().messages().get(
             userId="me", id=gmail_id, format="full")))

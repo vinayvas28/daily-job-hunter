@@ -30,6 +30,7 @@ from app.models import (
     Job,
     JobStatus,
     RequestStatus,
+    set_status,
 )
 from app.services.applications.answers import AnswerBook, load_answers
 from app.services.applications.browser import ApprovedForm, SubmitOutcome, SubmitResult
@@ -47,6 +48,16 @@ _RECORD = {
     SubmitOutcome.REJECTED: (ApplicationStatus.FAILED, JobStatus.FAILED),
     SubmitOutcome.BLOCKED: (ApplicationStatus.MANUAL_ACTION_REQUIRED, JobStatus.MANUAL_ACTION_REQUIRED),
     SubmitOutcome.CHANGED: (ApplicationStatus.SUPERSEDED, JobStatus.APPLICATION_REQUESTED),
+}
+
+
+_WHY = {
+    SubmitOutcome.CONFIRMED: lambda r: f'submitted; the page confirmed: "{(r.confirmation or "")[:200]}"',
+    SubmitOutcome.UNVERIFIED: lambda r: f"submit clicked once; no confirmation ({r.detail})",
+    SubmitOutcome.REJECTED: lambda r: f"submit clicked; the form showed errors ({r.detail})",
+    SubmitOutcome.BLOCKED: lambda r: f"blocked: {r.detail}",
+    SubmitOutcome.CHANGED: lambda r: "not submitted: form differs from the approved review; new review follows: "
+                                     + "; ".join(r.differences[:5] or [r.detail]),
 }
 
 
@@ -86,7 +97,7 @@ class ApplicationSubmitter:
                                       .where(Application.status == ApplicationStatus.APPROVED)
                                       .order_by(Application.approved_at)).all():
                 if job.status == JobStatus.APPLIED:  # belt and braces: never a second submission
-                    app.status = ApplicationStatus.SUPERSEDED
+                    set_status(app, ApplicationStatus.SUPERSEDED, "job already APPLIED: never submitted twice")
                     continue
                 work.append((app.id, job.id, job.public_id, job.title, job.company, form_url(job), app.attempt,
                              ApprovedForm(list(app.fields), list(app.consent_items), app.submit_label or "")))
@@ -94,6 +105,11 @@ class ApplicationSubmitter:
         reports = []
         for app_id, job_id, public_id, title, company, url, attempt, approved in work[: self.cfg.max_per_run]:
             logger.info("Submitting %s (dry run: %s)", public_id, dry_run)
+            if not dry_run:
+                # Committed BEFORE the browser starts: if the process dies mid-submission, this
+                # application is never picked up again (only APPROVED ones are), so no duplicate.
+                with session_scope(self.session_factory) as s:
+                    set_status(s.get(Application, app_id), ApplicationStatus.SUBMITTING, "submission started")
             result = self.browser.submit(url, book, approved, tag=f"{public_id}-attempt{attempt}-submit", dry_run=dry_run)
             if dry_run:
                 reports.append(SubmitReport(public_id, result.outcome, "APPROVED (dry run: nothing clicked)",
@@ -113,11 +129,16 @@ class ApplicationSubmitter:
                 app.submit_attempts = (app.submit_attempts or 0) + 1
                 app.error = result.detail[:2000]
                 if app.submit_attempts < self.cfg.max_submit_attempts:
+                    set_status(app, ApplicationStatus.APPROVED, f"not submitted (nothing clicked), will retry: {result.detail}")
                     return SubmitReport(public_id, result.outcome, ApplicationStatus.APPROVED,
                                         f"not submitted ({result.detail}); will retry")
-                app.status, job.status = ApplicationStatus.FAILED, JobStatus.FAILED
+                why = f"gave up after {app.submit_attempts} attempts that failed before clicking: {result.detail}"
+                set_status(app, ApplicationStatus.FAILED, why)
+                set_status(job, JobStatus.FAILED, why)
             else:
-                app.status, job.status = _RECORD[result.outcome]
+                why = _WHY[result.outcome](result)
+                set_status(app, _RECORD[result.outcome][0], why)
+                set_status(job, _RECORD[result.outcome][1], why)
                 app.error = None if result.outcome == SubmitOutcome.CONFIRMED else result.detail[:2000]
             if result.clicked:
                 app.submitted_at = now
@@ -129,11 +150,12 @@ class ApplicationSubmitter:
             status = app.status
         report = SubmitReport(public_id, result.outcome, status, result.detail, result.confirmation_number)
         if self.send:
-            report.emailed = self._email(app_id, public_id, title, company, url, status, result, now)
+            report.emailed = self.email_result(app_id, public_id, title, company, url, status, result, now)
         return report
 
-    def _email(self, app_id: int, public_id: str, title: str, company: str, url: str, status: str,
-               result: SubmitResult, when: datetime) -> bool:
+    def email_result(self, app_id: int, public_id: str, title: str, company: str, url: str, status: str,
+                     result: SubmitResult, when: datetime, evidence: str | None = None) -> bool:
+        """Module I email. ``evidence`` names where the confirmation came from (default: the page)."""
         subject = {
             ApplicationStatus.APPLIED: f"Daily Job Hunter – Application submitted: {title} at {company} ({public_id})",
             ApplicationStatus.UNVERIFIED: f"Daily Job Hunter – Please check: was your application received? {title} ({public_id})",
@@ -144,21 +166,23 @@ class ApplicationSubmitter:
                             outcome=result.outcome, public_id=public_id, title=title, company=company,
                             link=safe_url(url), when=when, clicked=result.clicked, detail=result.detail,
                             differences=result.differences, confirmation=result.confirmation,
-                            confirmation_number=result.confirmation_number)
+                            confirmation_number=result.confirmation_number,
+                            evidence=evidence or "The page confirmed your application")
         shots = [Path(p) for p in result.screenshots[-1:] if Path(p).is_file()]
         to = self.settings.authorised_email
         message = build_message(to, subject, text, html, attachments=shots)
+        error = None
         try:
             sent = self.send(message)
         except GmailError as exc:
             logger.error("Result email for %s failed: %s", public_id, exc)
-            sent = None
+            sent, error = None, str(exc)[:2000]
         with session_scope(self.session_factory) as s:
             row = EmailMessage(kind=EmailKind.APPLICATION_RESULT, to_address=to, subject=subject, created_at=self.now(),
                                status=EmailStatus.SENT if sent else EmailStatus.FAILED,
                                gmail_message_id=sent.message_id if sent else None,
                                gmail_thread_id=sent.thread_id if sent else None,
-                               sent_at=self.now() if sent else None, error=None if sent else "send failed")
+                               sent_at=self.now() if sent else None, error=error)
             s.add(row)
             s.flush()
             s.get(Application, app_id).result_email_id = row.id

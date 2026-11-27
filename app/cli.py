@@ -459,6 +459,16 @@ def _gmail_sender(settings: Settings):
     return connect
 
 
+def _notification_sender(settings: Settings, label: str):
+    """Gmail sender for one-off notifications: a failed send is kept in the outbox and retried
+    by monitor-applications (never used for the digest or replies, which retry on their own)."""
+    from app.services.tracking import Outbox, outbox_sender
+
+    t = settings.app_config.tracking
+    return outbox_sender(_gmail_sender(settings)(), Outbox(settings.project_root / t.outbox_dir,
+                                                           t.outbox_max_attempts), label)
+
+
 @cli.command("gmail-auth")
 @click.pass_obj
 def gmail_auth(obj: Context) -> None:
@@ -699,7 +709,7 @@ def prepare_applications(obj: Context, jobs: tuple[str, ...], headed: bool, no_e
     if not no_email:
         if not obj.settings.authorised_email:
             raise click.ClickException("Set AUTHORISED_EMAIL in .env (or use --no-email).")
-        send = _gmail_sender(obj.settings)()
+        send = _notification_sender(obj.settings, "prepare")
     preparer = ApplicationPreparer(obj.session_factory, obj.settings, _browser(obj, headed), send)
     with record_execution(obj.session_factory, "prepare_applications") as run:
         try:
@@ -733,7 +743,7 @@ def submit_approved(obj: Context, dry_run: bool, headed: bool, no_email: bool) -
     if not no_email and not dry_run:
         if not obj.settings.authorised_email:
             raise click.ClickException("Set AUTHORISED_EMAIL in .env (or use --no-email).")
-        send = _gmail_sender(obj.settings)()
+        send = _notification_sender(obj.settings, "result")
     submitter = ApplicationSubmitter(obj.session_factory, obj.settings, _browser(obj, headed), send)
     task = "submit_approved_dry_run" if dry_run else "submit_approved"
     with record_execution(obj.session_factory, task) as run:
@@ -753,6 +763,111 @@ def submit_approved(obj: Context, dry_run: bool, headed: bool, no_email: bool) -
             line += f"  ({r.detail[:120]})"
         line += "; result email sent" if r.emailed else ""
         click.echo(line)
+
+
+@cli.command("monitor-applications")
+@click.option("--no-gmail", is_flag=True, help="Only run the local recovery steps (no inbox, no email retries).")
+@click.pass_obj
+def monitor_applications(obj: Context, no_gmail: bool) -> None:
+    """Status monitoring + error recovery (scheduled): crashed runs, interrupted submissions and
+    preparations, failed emails, and employer confirmations for UNVERIFIED applications."""
+    from app.services.commands import GmailInbox
+    from app.services.email import GmailClient, GmailError
+    from app.services.tracking import ApplicationMonitor
+
+    s = obj.settings
+    inbox = send = None
+    if not no_gmail:
+        g = s.app_config.gmail
+        try:
+            client = GmailClient.connect(s.project_root / g.client_secret_path, g.scopes, _token_store(s), g.send_retries)
+            inbox, send = GmailInbox(client.service), client.send
+        except GmailError as exc:
+            click.echo(f"Gmail unavailable ({exc}); running the local recovery steps only.")
+    with record_execution(obj.session_factory, "monitor_applications") as run:
+        report = ApplicationMonitor(obj.session_factory, s, inbox, send).run(current_task_id=run.id)
+        run.details = {k: (v.__dict__ if hasattr(v, "__dict__") else v) for k, v in report.__dict__.items()}
+        run.message = (f"{len(report.confirmed)} confirmed, {len(report.still_unverified)} still unverified, "
+                       f"{len(report.requeued)} re-queued, {len(report.interrupted_submissions)} interrupted, "
+                       f"{report.stale_tasks} crashed runs closed")
+    out = report.outbox
+    for label, value in [
+        ("Confirmed by the employer's email (now APPLIED)", ", ".join(report.confirmed)),
+        ("Still unverified (check your inbox, or record-manual-application)", ", ".join(report.still_unverified)),
+        ("Interrupted submissions (now UNVERIFIED; never resubmitted)", ", ".join(report.interrupted_submissions)),
+        ("Interrupted preparations (queued again)", ", ".join(report.requeued)),
+        ("Crashed task runs closed", str(report.stale_tasks) if report.stale_tasks else ""),
+        ("Outbox", f"{out.sent} sent, {out.still_failing} still failing, gave up on {len(out.given_up)}" if out else ""),
+        ("Skipped", "; ".join(report.skipped)),
+    ]:
+        if value:
+            click.echo(f"{label}: {value}")
+    click.echo("Done.")
+
+
+@cli.command("show-history")
+@click.argument("job_ref")
+@click.pass_obj
+def show_history(obj: Context, job_ref: str) -> None:
+    """A job's application history: dates, attempts, evidence and every status change."""
+    from app.models import Job
+    from app.services.tracking import job_history
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+
+    job_id = Job.parse_public_id(job_ref)
+    if job_id is None:
+        raise click.ClickException("Use the form JOB-012.")
+    tz = ZoneInfo(obj.settings.app_config.app.timezone)
+
+    def fmt(d):
+        return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).astimezone(tz).strftime("%d %b %Y %H:%M") if d else "-"
+
+    with session_scope(obj.session_factory) as s:
+        h = job_history(s, job_id)
+        if h is None:
+            raise click.ClickException(f"{job_ref.upper()} doesn't exist.")
+        j = h.job
+        click.echo(f"{j.public_id}  {j.title} at {j.company}")
+        click.echo(f"  status: {j.status}")
+        click.echo(f"  link: {j.url}")
+        for label, d in [("discovered", h.discovered_at), ("shortlisted", h.shortlisted_at), ("emailed", h.emailed_at),
+                         ("requested", h.requested_at), ("submitted", h.submitted_at)]:
+            click.echo(f"  {label:12} {fmt(d)}")
+        if h.confirmation:
+            click.echo(f"  confirmation: {h.confirmation}" + (f"  (ref {h.confirmation_number})" if h.confirmation_number else ""))
+        if h.error and j.status != "APPLIED":
+            click.echo(f"  last problem: {h.error[:300]}")
+        click.echo("Attempts:")
+        for a in h.applications:
+            click.echo(f"  #{a.attempt}  {a.status:22} prepared {fmt(a.prepared_at)}"
+                       + (f", submitted {fmt(a.submitted_at)}" if a.submitted_at else ""))
+        click.echo("Timeline:")
+        for e in h.events:
+            what = f"{e.entity}{' #' + str(e.attempt) if e.attempt else ''}: {e.from_status or '(new)'} -> {e.to_status}"
+            click.echo(f"  {fmt(e.at)}  {what:55} [{e.actor}]" + (f"  {e.reason[:160]}" if e.reason else ""))
+
+
+@cli.command("record-manual-application")
+@click.argument("job_ref")
+@click.option("--evidence", required=True, help='What proves it, e.g. "Zscaler confirmation email, 28 Nov".')
+@click.option("--reference", default=None, help="Confirmation/reference number, if any.")
+@click.pass_obj
+def record_manual(obj: Context, job_ref: str, evidence: str, reference: str | None) -> None:
+    """Record that YOU applied (or saw the confirmation yourself). Marks APPLIED, citing your evidence."""
+    from app.db import utcnow
+    from app.models import Job
+    from app.services.tracking import record_manual_application
+
+    job_id = Job.parse_public_id(job_ref)
+    if job_id is None:
+        raise click.ClickException("Use the form JOB-012.")
+    with record_execution(obj.session_factory, "record_manual_application"), session_scope(obj.session_factory) as s:
+        try:
+            ref = record_manual_application(s, job_id, evidence, utcnow(), reference)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+    click.echo(f"{ref} recorded as APPLIED (evidence: {evidence}).")
 
 
 @cli.command("set-dashboard-password")

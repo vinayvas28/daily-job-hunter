@@ -22,6 +22,16 @@ Here's what I did with your message:
 {% for c in a.concerns %}  Note: {{ c }}
 {% endfor %}
 {% endif %}
+{% if r.info.get('status') %}{% set st = r.info.get('status') %}
+  {{ r.info.get('job').title }} - {{ r.info.get('job').company }} - status {{ r.info.get('job').status }}
+{% for label, d in st.dates %}  {{ label }}: {{ d|localtime }} IST
+{% endfor %}{% if st.attempts %}  Attempts: {{ st.attempts }} (latest: {{ st.latest }})
+{% endif %}{% if st.confirmation %}  Evidence: {{ st.confirmation }}{% if st.reference %} (ref {{ st.reference }}){% endif %}
+{% endif %}{% if st.problem %}  Last problem: {{ st.problem }}
+{% endif %}{% if st.recent %}  Recent changes:
+{% for at, entity, to, why in st.recent %}    {{ at|localtime }}  {{ entity }} -> {{ to }}{% if why %}  ({{ why }}){% endif %}
+{% endfor %}{% endif %}
+{% endif %}
 {% if r.info.get('requirements') %}
   {{ r.info.get('job').title }} - {{ r.info.get('job').company }}
 {% for q in r.info.get('requirements') %}  {{ q.status }}  {{ q.requirement }} ({{ q.importance }})

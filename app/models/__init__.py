@@ -11,6 +11,7 @@ from app.models.commands import (
     RequestStatus,
 )
 from app.models.email import EmailKind, EmailMessage, EmailStatus
+from app.models.events import JobEvent, audit_actor, set_status
 from app.models.execution_log import ExecutionLog, ExecutionStatus, record_execution
 from app.models.job import Job, JobStatus
 from app.models.profile import (
@@ -45,6 +46,7 @@ __all__ = [
     "ExecutionLog",
     "ExecutionStatus",
     "Job",
+    "JobEvent",
     "JobPreference",
     "JobStatus",
     "PreferredLocation",
@@ -53,4 +55,6 @@ __all__ = [
     "TargetRole",
     "WorkExperience",
     "record_execution",
+    "audit_actor",
+    "set_status",
 ]

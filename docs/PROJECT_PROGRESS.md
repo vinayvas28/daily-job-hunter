@@ -145,7 +145,22 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
 - [x] Fix: after the click, wait (≤ `submit_wait_seconds`, 60) until the site responds; slow_submit demo form +
       mutation check. JOB-012 stays UNVERIFIED (never resubmitted); user checks the inbox / applies manually.
 
-## Phase 7 – Application tracking + confirmation emails
+## Phase 7 – Application tracking + confirmation emails (complete 2026-11-27)
+- [x] Audit trail `job_events`: every job/application status change (from, to, when, actor, reason), via a
+      Session `after_flush` hook (can't be forgotten; same transaction); migration backfills a baseline row
+- [x] Module H fields gathered by `job_history` (discovered, shortlisted, requested, submitted, status,
+      confirmation, reference, last error)
+- [x] `monitor-applications` (scheduled): employer confirmation emails for UNVERIFIED applications (strict
+      matching: after submission, company/ATS domain, DKIM/DMARC pass, names company, says received)
+- [x] Error recovery: SUBMITTING status before the browser runs (crash = never a duplicate) → stale ones become
+      UNVERIFIED; stuck preparations re-queued; crashed task runs closed; failed review/result emails kept in an
+      outbox and retried
+- [x] Module I emails also when the employer's email is the evidence; real Gmail errors are recorded
+- [x] `show-history JOB-xxx`, `record-manual-application JOB-xxx --evidence "…"`, email command `STATUS JOB-xxx`
+- [x] Dashboard **Applications** page (list + filters, detail with tracking, attempts, screenshots, timeline);
+      read-only. Approve/start/stop buttons come with the Phase 8 manual controls
+- [x] 617 tests passing; migration checked up/down/up on a copy of the real DB
+- [x] Live: monitor ran against the real inbox; no Zscaler confirmation yet, so JOB-012 stays UNVERIFIED
 ## Phase 8 – Dashboard completion + Task Scheduler + end-to-end tests
 
 ## Known issues / notes

@@ -16,6 +16,7 @@ class ApplicationStatus:
     MANUAL_ACTION_REQUIRED = "MANUAL_ACTION_REQUIRED"  # CAPTCHA / login / no form: apply yourself
     FAILED = "FAILED"                            # error while preparing (see error)
     APPROVED = "APPROVED"                        # you approved; submission pending (re-checked first)
+    SUBMITTING = "SUBMITTING"                    # browser running the submission now (a crash leaves this)
     APPLIED = "APPLIED"                          # submitted AND a confirmation was seen
     UNVERIFIED = "UNVERIFIED"                    # submit clicked, no clear confirmation: never resubmitted
     SUPERSEDED = "SUPERSEDED"                    # form/answers changed after approval: a new review follows

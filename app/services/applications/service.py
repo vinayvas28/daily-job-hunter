@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import session_scope, utcnow
+from app.models import set_status
 from app.models import (
     Application,
     ApplicationRequest,
@@ -123,7 +124,7 @@ class ApplicationPreparer:
             work = [(r.id, j.id, j.public_id, j.title, j.company, form_url(j))
                     for r, j in self.select(s, job_ids)]
             for _, job_id, *_ in work:
-                s.get(Job, job_id).status = JobStatus.IN_PROGRESS
+                set_status(s.get(Job, job_id), JobStatus.IN_PROGRESS, "preparing the application form")
 
         reports = []
         for request_id, job_id, public_id, title, company, url in work:
@@ -153,7 +154,9 @@ class ApplicationPreparer:
                               blocker=f"{result.blocker.kind}: {result.blocker.detail}"[:300] if result.blocker else None,
                               prepared_at=self.now())
             s.add(app)
-            s.get(Job, job_id).status = job_status
+            why = f"prepared (attempt {attempt}): {app_status}" + (f" - {result.error or (result.blocker.detail if result.blocker else '')}" if result.error or result.blocker else "")
+            set_status(s.get(Job, job_id), job_status, why)
+            app._audit_reason = why
             s.flush()
             app_id = app.id
 

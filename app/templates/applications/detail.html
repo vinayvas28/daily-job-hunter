@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ job.public_id }} application · {{ app_name }}{% endblock %}
+{% block content %}
+{% set badge = {'APPLIED': 'text-bg-success', 'AWAITING_APPROVAL': 'text-bg-primary', 'APPROVED': 'text-bg-primary',
+                'MANUAL_ACTION_REQUIRED': 'text-bg-warning', 'UNVERIFIED': 'text-bg-warning', 'NEEDS_INPUT': 'text-bg-warning',
+                'FAILED': 'text-bg-danger', 'SUPERSEDED': 'text-bg-secondary', 'IN_PROGRESS': 'text-bg-info',
+                'SUBMITTING': 'text-bg-info', 'APPLICATION_REQUESTED': 'text-bg-info'} %}
+<a href="{{ url_for('applications.index') }}" class="small">&larr; All applications</a>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-2 mb-3">
+  <div>
+    <div class="text-body-secondary small">{{ job.public_id }} · <a href="{{ url_for('jobs.detail', job_id=job.id) }}">job analysis</a></div>
+    <h1 class="h3 mb-1">{{ job.title }}</h1>
+    <div class="fs-5">{{ job.company }}</div>
+  </div>
+  <div class="text-end">
+    <span class="badge fs-6 {{ badge.get(job.status, 'text-bg-secondary') }}">{{ job.status|replace('_', ' ') }}</span>
+    {% set link = (job.apply_url or job.url)|safe_url %}
+    {% if link %}<div class="mt-2"><a class="btn btn-outline-primary btn-sm" href="{{ link }}" target="_blank" rel="noopener noreferrer">Application page</a></div>{% endif %}
+  </div>
+</div>
+
+{% if job.status == 'MANUAL_ACTION_REQUIRED' and h.latest and h.latest.status == 'UNVERIFIED' %}
+<div class="alert alert-warning small">
+  Submit was clicked once but no confirmation was seen, so this is <strong>not</strong> marked as applied and will
+  <strong>not</strong> be resubmitted. <code>monitor-applications</code> looks for the employer's confirmation email.
+  If you applied yourself or saw the confirmation: <code>python -m app.cli record-manual-application {{ job.public_id }} --evidence "…"</code>
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card mb-3"><div class="card-body small">
+      <h2 class="h6">Tracking</h2>
+      <dl class="row mb-0">
+        <dt class="col-6">Discovered</dt><dd class="col-6">{{ h.discovered_at|localtime }}</dd>
+        <dt class="col-6">Shortlisted</dt><dd class="col-6">{{ h.shortlisted_at|localtime }}</dd>
+        <dt class="col-6">Emailed to you</dt><dd class="col-6">{{ h.emailed_at|localtime }}</dd>
+        <dt class="col-6">Application requested</dt><dd class="col-6">{{ h.requested_at|localtime }}</dd>
+        <dt class="col-6">Submitted</dt><dd class="col-6">{{ h.submitted_at|localtime }}</dd>
+        <dt class="col-6">Confirmation</dt><dd class="col-6">{{ h.confirmation or '—' }}</dd>
+        {% if h.confirmation_number %}<dt class="col-6">Reference</dt><dd class="col-6"><strong>{{ h.confirmation_number }}</strong></dd>{% endif %}
+        {% if h.error and job.status != 'APPLIED' %}<dt class="col-6">Last problem</dt><dd class="col-6 text-warning-emphasis">{{ h.error }}</dd>{% endif %}
+      </dl>
+    </div></div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Attempts</h2>
+      {% for a in h.applications|reverse %}
+      <div class="border rounded p-2 mb-2 small">
+        <div class="d-flex justify-content-between flex-wrap gap-2">
+          <div><strong>Attempt {{ a.attempt }}</strong> <span class="badge {{ badge.get(a.status, 'text-bg-secondary') }}">{{ a.status|replace('_', ' ') }}</span></div>
+          <div class="text-body-secondary">prepared {{ a.prepared_at|localtime }}{% if a.approved_at %} · approved {{ a.approved_at|localtime }}{% endif %}{% if a.submitted_at %} · submitted {{ a.submitted_at|localtime }}{% endif %}</div>
+        </div>
+        {% if a.needs_input %}<div class="mt-1">Needed your input: {{ a.needs_input|map(attribute='label')|join('; ') }}</div>{% endif %}
+        {% if a.consent_items %}<div class="mt-1 text-body-secondary">Declarations: {{ a.consent_items|join('; ') }}</div>{% endif %}
+        {% if a.confirmation %}<div class="mt-1 text-success">{{ a.confirmation }}</div>{% endif %}
+        {% if a.error or a.blocker %}<div class="mt-1 text-warning-emphasis">{{ a.error or a.blocker }}</div>{% endif %}
+        {% if a.screenshots %}
+          <div class="mt-1">Screenshots:
+          {% for s in a.screenshots %}<a class="ms-1" href="{{ url_for('applications.screenshot', job_id=job.id, application_id=a.id, index=loop.index0) }}" target="_blank" rel="noopener">{{ loop.index }}</a>{% endfor %}
+          </div>
+        {% endif %}
+      </div>
+      {% else %}<div class="small text-body-secondary">Not prepared yet: <code>prepare-applications</code> picks up queued requests.</div>{% endfor %}
+    </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Timeline <span class="small text-body-secondary fw-normal">(every status change, who made it, and why)</span></h2>
+      <table class="table table-sm small mb-0">
+        <thead><tr><th>When (IST)</th><th>What</th><th>By</th><th>Why</th></tr></thead>
+        {% for e in h.events|reverse %}
+        <tr>
+          <td class="text-nowrap">{{ e.at|localtime }}</td>
+          <td class="text-nowrap">{{ e.entity }}{% if e.attempt %} #{{ e.attempt }}{% endif %}: {{ (e.from_status or 'new')|replace('_', ' ')|lower }} → <strong>{{ e.to_status|replace('_', ' ')|lower }}</strong></td>
+          <td class="text-body-secondary">{{ e.actor|replace('_', ' ') }}</td>
+          <td>{{ e.reason or '' }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

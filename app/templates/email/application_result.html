@@ -21,7 +21,7 @@
 
   {% if status == 'APPLIED' %}
     <div style="padding:10px 12px;background:#ecfdf5;border-left:4px solid #15803d;">
-      The page confirmed your application: <em>"{{ confirmation }}"</em>
+      {{ evidence }}: <em>"{{ confirmation }}"</em>
       <div style="margin-top:6px;"><strong>Next steps:</strong> watch for the employer's confirmation email (and spam), keep this email for your records, and expect any reply from the company directly.</div>
     </div>
   {% elif status == 'UNVERIFIED' %}

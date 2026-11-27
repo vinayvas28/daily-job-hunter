@@ -11,7 +11,7 @@ Status: {{ status }}
 {% endif %}
 
 {% if status == 'APPLIED' %}
-The page confirmed your application: "{{ confirmation }}"
+{{ evidence }}: "{{ confirmation }}"
 Next steps: watch for the employer's confirmation email (and spam), keep this email for your records, and expect any reply from the company directly.
 {% elif status == 'UNVERIFIED' %}
 The submit button was clicked once, but no confirmation appeared ({{ detail }}). It is NOT marked as applied and will NOT be resubmitted automatically, to avoid a duplicate application. Please check your inbox for the employer's confirmation, or open the application page.

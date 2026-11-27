@@ -30,6 +30,16 @@
       {% if a.responsibilities %}<div style="margin-top:4px;">Main duties: {{ a.responsibilities|join('; ') }}</div>{% endif %}
     {% endif %}
 
+    {% if r.info.get('status') %}{% set st = r.info.get('status') %}
+      <div style="margin-top:8px;"><strong>{{ r.info.get('job').title }}</strong> · {{ r.info.get('job').company }} · status <strong>{{ r.info.get('job').status }}</strong></div>
+      {% for label, d in st.dates %}<div>{{ label }}: {{ d|localtime }} IST</div>{% endfor %}
+      {% if st.attempts %}<div>Attempts: {{ st.attempts }} (latest: {{ st.latest }})</div>{% endif %}
+      {% if st.confirmation %}<div style="color:#15803d;">Evidence: {{ st.confirmation }}{% if st.reference %} (ref {{ st.reference }}){% endif %}</div>{% endif %}
+      {% if st.problem %}<div style="color:#b45309;">Last problem: {{ st.problem }}</div>{% endif %}
+      {% if st.recent %}<div style="margin-top:4px;color:#4b5563;">Recent changes:</div>
+        {% for at, entity, to, why in st.recent %}<div style="font-size:12px;color:#4b5563;">{{ at|localtime }} · {{ entity }} → {{ to }}{% if why %} · {{ why }}{% endif %}</div>{% endfor %}{% endif %}
+    {% endif %}
+
     {% if r.info.get('requirements') %}
       <div style="margin-top:8px;"><strong>{{ r.info.get('job').title }}</strong> · {{ r.info.get('job').company }}</div>
       <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:12px;margin-top:6px;width:100%;">
