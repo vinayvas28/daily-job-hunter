@@ -12,15 +12,22 @@ shortlist:
 
 email:
   send_when_empty: true        # on days with no qualifying jobs, send a short "nothing new" email
-  commands_enabled: false      # Phase 5 turns on reply commands (APPLY JOB-001, ...)
+  commands_enabled: true       # replies are read and acted on (APPLY JOB-001, ...)
   preview_dir: data/private/email_previews   # --dry-run writes the rendered email here
 
 gmail:
   client_secret_path: data/private/gmail_client_secret.json  # OAuth "Desktop app" client from Google Cloud
   token_store: keyring         # Windows Credential Manager; "file" stores data/private/gmail_token.json
-  scopes:                      # least privilege: send only (Phase 5 adds read access)
+  scopes:                      # least privilege: send + read-only (cannot modify or delete mail)
     - https://www.googleapis.com/auth/gmail.send
+    - https://www.googleapis.com/auth/gmail.readonly
   send_retries: 2
+
+commands:
+  lookback_days: 7             # only emails from you, to you, this recent are read
+  max_messages_per_run: 25
+  llm_suggestions: true        # unclear replies: local model suggests a command; it is NEVER executed
+  llm_timeout_seconds: 300
 
 discovery:
   boards_file: config/companies.yaml

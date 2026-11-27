@@ -156,6 +156,29 @@ shows it; nothing silently disappears. **Why connect before recording?** An
 expired token shouldn't leave a FAILED email and touched jobs behind.
 **Why send-only scope?** Phase 4 doesn't need to read mail; Phase 5 will ask.
 
+## Email commands (Phase 5)
+
+```
+GmailInbox.list_candidates ("from:<you> to:me newer_than:7d")
+  └─ skip known ids / X-Daily-Job-Hunter ─► verify_sender ─► strip_quoted ─► parse
+       strict / clear sentence ─► CommandExecutor (validate vs DB, act)      ┐ committed
+       unclear ─► suggest (deterministic or grounded model) ─► clarification ┘ before reply
+  └─ reply in thread ─► PROCESSED | REPLY_FAILED (reply retried next run; actions never redone)
+```
+
+| File | Responsibility |
+|---|---|
+| `services/commands/inbox.py` | Gmail listing/fetching, MIME text extraction, sender verification |
+| `services/commands/parsing.py` | Quote stripping, strict/sentence/unclear classification |
+| `services/commands/suggest.py` | "Did you mean" suggestions (never executed; model output grounded) |
+| `services/commands/executor.py` | Validation against the DB, APPLY queueing, DETAILS/REQUIREMENTS data |
+| `services/commands/service.py` | Orchestration, audit rows, threaded replies, retries |
+
+**Threat model:** anyone can email you, and email headers are forgeable, so
+trust needs the address *and* Gmail-verified authenticity. Job postings and
+model output are untrusted, so they're escaped in replies and can't create
+commands. Email can't change your profile at all.
+
 ## Data model (Phase 1)
 
 ```

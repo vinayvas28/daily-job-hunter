@@ -78,6 +78,7 @@ class Job(Base):
     status: Mapped[str] = mapped_column(String(30), default=JobStatus.DISCOVERED, index=True)
     shortlisted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    application_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     @property
     def public_id(self) -> str:

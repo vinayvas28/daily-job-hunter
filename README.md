@@ -144,6 +144,33 @@ for reply commands). The refresh token is stored in **Windows Credential
 Manager** (entry `daily-job-hunter`), not in a file. To revoke access: delete
 that entry and remove the app at <https://myaccount.google.com/permissions>.
 
+## Reply commands
+
+Reply to a digest (or email yourself) with one command per line:
+
+| Command | What happens |
+|---|---|
+| `APPLY JOB-001` / `APPLY JOB-001, JOB-003` | Queues an application request (nothing is submitted without your approval) |
+| `DETAILS JOB-002` | Replies with the job's verified analysis |
+| `SHOW REQUIREMENTS JOB-001` | Replies with every requirement, its status and the evidence |
+| `UPDATE PROFILE` | Replies with how to update your profile (never changed by email) |
+| `HELP` | Lists the commands |
+
+Clear sentences work too ("Please apply for JOB-001 and JOB-003."). Anything
+ambiguous ("Don't apply to JOB-001", "Should I apply for JOB-002?") is **not
+acted on**: you get a reply asking you to confirm with an exact command. Quoted
+text from earlier emails is ignored. Only messages from `AUTHORISED_EMAIL`
+that Gmail can authenticate are accepted; others are logged and ignored.
+
+```powershell
+.venv\Scripts\python -m app.cli process-replies --dry-run   # what would happen; changes nothing
+.venv\Scripts\python -m app.cli process-replies             # act and reply (Task Scheduler runs this)
+.venv\Scripts\python -m app.cli show-commands               # audit log
+```
+
+Reading replies needs read-only Gmail access: after upgrading to Phase 5, run
+`gmail-auth` once more and approve the extra permission.
+
 ## Where things live
 
 | Path | Contents | In Git? |

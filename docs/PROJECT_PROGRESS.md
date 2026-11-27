@@ -89,7 +89,23 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
 - [x] Google Cloud OAuth set up by the user; `gmail-check` OK
 - [x] Live: test email delivered; first real digest delivered (JOB-001, JOB-002, JOB-012 → EMAILED);
       follow-up dry run confirms they are not sent again
-## Phase 5 – Email command processing
+## Phase 5 – Email command processing (code complete 2026-11-27)
+- [x] `gmail.readonly` scope added (no modify/delete); stored token without it is rejected → re-run `gmail-auth`
+- [x] Narrow inbox query: from AUTHORISED_EMAIL, to me, last 7 days; skips the app's own emails
+- [x] Sender verification: address match AND (Gmail SENT label OR DMARC pass); unauthorised = logged, no reply
+- [x] Quote stripping (Gmail/Outlook/`>`/signatures/our footer): quoted example commands never run
+      (mutation-tested: disabling it fails 3 service tests)
+- [x] Parser: strict commands + clear sentences executed; negations/questions/mixed/no-ID → clarification only
+- [x] Suggestions: deterministic, or local model (grounded: can't introduce job IDs); never executed
+- [x] Executor: validates job exists/active, duplicate protection (status + unique DB constraint),
+      APPLY queues `application_requests` (job → APPLICATION_REQUESTED), DETAILS/REQUIREMENTS from stored evidence
+- [x] Replies in the same Gmail thread (threadId + In-Reply-To/References); failed replies retried, actions not redone
+- [x] Audit log: `inbound_messages`, `command_actions`; CLI `process-replies [--dry-run]`, `show-commands`
+- [x] 476 offline tests passing
+- [x] User re-ran `gmail-auth`; `gmail-check` shows gmail.readonly + gmail.send
+- [x] Live: reply "DETAILS JOB-002 / Should I apply for JOB-012?" → details sent, question held for
+      confirmation, quoted digest ignored, reply threaded; re-run processed nothing twice
+- [x] Live: reply "APPLY JOB-012" → application request queued (JOB-012 → APPLICATION_REQUESTED), confirmation sent
 ## Phase 6 – Playwright automation (demo forms first)
 ## Phase 7 – Application tracking + confirmation emails
 ## Phase 8 – Dashboard completion + Task Scheduler + end-to-end tests

@@ -1,0 +1,48 @@
+Here's what I did with your message:
+
+{% for r in results %}
+[{{ r.outcome.replace('_', ' ') }}] {{ r.detail }}
+{% if r.outcome == 'NEEDS_CLARIFICATION' %}  You wrote: "{{ r.raw }}"
+{% if r.suggestion %}  If you meant it, reply with exactly: {{ r.suggestion }}
+{% else %}  Please reply with one of the exact commands below.
+{% endif %}
+{% endif %}
+{% if r.info.get('analysis') %}{% set a = r.info.get('analysis') %}
+  {{ r.info.get('job').title }} - {{ r.info.get('job').company }} - {{ r.info.get('job').location }}
+  Match score {{ a.score }}/100 (coverage {{ a.coverage_pct }}%)
+{% if a.summary %}  {{ a.summary }}
+{% endif %}
+  {{ a.explanation }}
+{% if a.matched %}  You match: {{ a.matched|join(', ') }}
+{% endif %}
+{% if a.partial %}  Related experience: {{ a.partial|join(', ') }}
+{% endif %}
+{% if a.missing %}  Missing: {{ a.missing|join(', ') }}
+{% endif %}
+{% for c in a.concerns %}  Note: {{ c }}
+{% endfor %}
+{% endif %}
+{% if r.info.get('requirements') %}
+  {{ r.info.get('job').title }} - {{ r.info.get('job').company }}
+{% for q in r.info.get('requirements') %}  {{ q.status }}  {{ q.requirement }} ({{ q.importance }})
+      Posting: "{{ q.job_evidence }}"
+{% if q.your_evidence %}      You: "{{ q.your_evidence }}"
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if r.info.get('profile_help') %}  Profile changes are made on your computer, not by email: edit data\private\profile.yaml, then run python -m app.cli import-profile.
+{% endif %}
+{% set link = (r.info.get('link') or (r.info.get('job').link if r.info.get('job') else None))|safe_url %}
+{% if link %}  Posting: {{ link }}
+{% endif %}
+
+{% endfor %}
+{% if any_apply_accepted %}
+WHAT HAPPENS NEXT: queued applications are prepared by the browser assistant (next phase). Before anything is submitted you'll get the completed form to approve. When a form asks for salary expectations, notice period or legal declarations, I'll ask you. I won't guess.
+{% if missing_profile %}Please add to your profile before then: {{ missing_profile|join(', ') }}.
+{% endif %}
+
+{% endif %}
+Commands:
+{% for cmd, what in help_lines %}  {{ cmd }}: {{ what }}
+{% endfor %}

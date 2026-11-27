@@ -554,6 +554,80 @@ def send_daily_digest(obj: Context, dry_run: bool) -> None:
         click.echo("Sent. Jobs marked EMAILED (they won't be sent again).")
 
 
+# ---------------------------------------------------------------- Email commands (Phase 5)
+@cli.command("process-replies")
+@click.option("--dry-run", is_flag=True, help="Read and decide, but record nothing, queue nothing and send no replies.")
+@click.pass_obj
+def process_replies(obj: Context, dry_run: bool) -> None:
+    """Read your emailed commands (APPLY JOB-001, ...), act on them and reply."""
+    from app.services.ai_analysis import make_analyzer
+    from app.services.commands import GmailInbox, ReplyProcessor
+    from app.services.email import GmailClient, GmailError
+
+    s = obj.settings
+    g = s.app_config.gmail
+    try:
+        client = GmailClient.connect(s.project_root / g.client_secret_path, g.scopes, _token_store(s), g.send_retries)
+    except GmailError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    def suggestion_analyzer():
+        return make_analyzer(s.app_config.analysis, s.anthropic_api_key)
+
+    processor = ReplyProcessor(obj.session_factory, s, GmailInbox(client.service), client.send,
+                               suggestion_analyzer if s.app_config.analysis.use_llm else None)
+    task = "process_replies_dry_run" if dry_run else "process_replies"
+    with record_execution(obj.session_factory, task) as run:
+        try:
+            report = processor.run(dry_run=dry_run)
+        except GmailError as exc:
+            raise click.ClickException(str(exc)) from exc
+        run.details = {k: v for k, v in report.__dict__.items() if k != "messages"}
+        run.message = (f"{report.processed} processed, {report.applications_queued} application(s) queued, "
+                       f"{report.unauthorised} unauthorised, {report.no_command} without commands, "
+                       f"{report.reply_failed} reply failures, {report.errors} errors")
+
+    click.echo(f"Checked {report.listed} recent message(s) from you ({report.skipped_known} already handled or sent by the app)."
+               + ("  [dry run: nothing recorded or sent]" if dry_run else ""))
+    for m in report.messages:
+        line = f"  {m['status']:13} {m.get('subject', '')[:50]!r}"
+        if m.get("results"):
+            line += "  " + "; ".join(f"{c}{f' JOB-{n:03d}' if n else ''} -> {o}" for c, n, o in m["results"])
+        if m.get("why"):
+            line += f"  ({m['why']})"
+        if m.get("error"):
+            line += f"  {m['error'][:80]}"
+        click.echo(line)
+    if report.replies_retried:
+        click.echo(f"Re-sent {report.replies_retried} earlier reply(ies).")
+    if report.errors or report.reply_failed:
+        raise click.ClickException(f"{report.errors} error(s), {report.reply_failed} failed reply(ies); see logs/app.log")
+
+
+@cli.command("show-commands")
+@click.option("--limit", default=20, show_default=True, type=click.IntRange(1, 500))
+@click.pass_obj
+def show_commands(obj: Context, limit: int) -> None:
+    """Audit log of emailed commands: what arrived, how it was verified and what was done."""
+    from sqlalchemy import select
+
+    from app.models import InboundMessage
+
+    localtime = __import__("app.template_filters", fromlist=["make_localtime"]).make_localtime(
+        obj.settings.app_config.app.timezone)
+    with session_scope(obj.session_factory) as session:
+        rows = session.scalars(select(InboundMessage).order_by(InboundMessage.id.desc()).limit(limit)).all()
+        if not rows:
+            click.echo("No emailed commands processed yet.")
+            return
+        for m in rows:
+            click.echo(f"{localtime(m.processed_at)}  {m.status:13} {m.subject[:50]!r}  [{m.verification}]")
+            for a in m.actions:
+                click.echo(f"    {a.command:18} {a.job_ref:8} {a.outcome:20} ({a.source}) {a.detail[:70]}")
+            if m.error:
+                click.echo(f"    error: {m.error[:100]}")
+
+
 @cli.command("set-dashboard-password")
 @click.password_option("--password", prompt="New dashboard password", confirmation_prompt=True)
 @click.pass_obj

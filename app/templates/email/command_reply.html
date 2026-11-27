@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Daily Job Hunter</title></head>
+{# Inline styles only; everything autoescaped (job and analysis text comes from websites / the model). #}
+<body style="margin:0;padding:16px;background:#f3f4f6;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2937;font-size:14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:8px;margin:0 auto;">
+<tr><td style="padding:20px 24px;">
+  <div style="font-weight:600;margin-bottom:12px;">Here's what I did with your message:</div>
+
+  {% for r in results %}
+  {% set colour = {'ACCEPTED': '#15803d', 'INFO_SENT': '#2563eb', 'DUPLICATE': '#6b7280', 'REJECTED': '#b91c1c', 'NEEDS_CLARIFICATION': '#b45309'}[r.outcome] %}
+  <div style="border-left:4px solid {{ colour }};padding:8px 12px;margin-bottom:14px;background:#f9fafb;">
+    <div style="font-size:12px;color:{{ colour }};font-weight:700;">{{ r.outcome.replace('_', ' ') }}</div>
+    <div>{{ r.detail }}</div>
+    {% if r.outcome == 'NEEDS_CLARIFICATION' %}
+      <div style="font-size:12px;color:#6b7280;margin-top:4px;">You wrote: "{{ r.raw }}"</div>
+      {% if r.suggestion %}<div style="margin-top:6px;">If you meant it, reply with exactly: <span style="font-family:Consolas,monospace;font-weight:700;">{{ r.suggestion }}</span></div>
+      {% else %}<div style="margin-top:6px;">Please reply with one of the exact commands below.</div>{% endif %}
+    {% endif %}
+
+    {% if r.info.get('analysis') %}{% set a = r.info.get('analysis') %}
+      <div style="margin-top:8px;"><strong>{{ r.info.get('job').title }}</strong> · {{ r.info.get('job').company }} · {{ r.info.get('job').location }}</div>
+      <div>Match score <strong>{{ a.score }}/100</strong> (coverage {{ a.coverage_pct }}%)</div>
+      {% if a.summary %}<div style="margin-top:4px;">{{ a.summary }}</div>{% endif %}
+      <div style="margin-top:4px;color:#4b5563;">{{ a.explanation }}</div>
+      {% if a.matched %}<div style="color:#15803d;">You match: {{ a.matched|join(', ') }}</div>{% endif %}
+      {% if a.partial %}<div style="color:#b45309;">Related experience: {{ a.partial|join(', ') }}</div>{% endif %}
+      {% if a.missing %}<div style="color:#b91c1c;">Missing: {{ a.missing|join(', ') }}</div>{% endif %}
+      {% for c in a.concerns %}<div style="color:#b45309;">⚠ {{ c }}</div>{% endfor %}
+      {% if a.responsibilities %}<div style="margin-top:4px;">Main duties: {{ a.responsibilities|join('; ') }}</div>{% endif %}
+    {% endif %}
+
+    {% if r.info.get('requirements') %}
+      <div style="margin-top:8px;"><strong>{{ r.info.get('job').title }}</strong> · {{ r.info.get('job').company }}</div>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:12px;margin-top:6px;width:100%;">
+        {% for q in r.info.get('requirements') %}
+        <tr><td style="padding:3px 8px 3px 0;vertical-align:top;white-space:nowrap;font-weight:700;color:{{ {'MATCHED': '#15803d', 'PARTIAL': '#b45309', 'MISSING': '#b91c1c'}.get(q.status, '#6b7280') }};">{{ q.status.replace('_', ' ') }}</td>
+            <td style="padding:3px 0;vertical-align:top;"><strong>{{ q.requirement }}</strong> <span style="color:#6b7280;">({{ q.importance }})</span><br>
+              <span style="color:#4b5563;">Posting: "{{ q.job_evidence }}"</span>{% if q.your_evidence %}<br><span style="color:#4b5563;">You: "{{ q.your_evidence }}"</span>{% endif %}{% if q.notes %}<br><span style="color:#6b7280;">{{ q.notes }}</span>{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    {% endif %}
+
+    {% if r.info.get('job') and not r.info.get('analysis') and not r.info.get('requirements') %}<div>Run the analysis first: <span style="font-family:Consolas,monospace;">python -m app.cli analyse-jobs</span></div>{% endif %}
+    {% if r.info.get('profile_help') %}<div>Profile changes are made on your computer, not by email (so nobody can alter your profile by sending a message): edit <span style="font-family:Consolas,monospace;">data\private\profile.yaml</span>, then run <span style="font-family:Consolas,monospace;">python -m app.cli import-profile</span>. Your resume PDF is the source of truth.</div>{% endif %}
+    {% set link = (r.info.get('link') or (r.info.get('job').link if r.info.get('job') else None))|safe_url %}
+    {% if link %}<div style="margin-top:6px;"><a href="{{ link }}" style="color:#2563eb;">Open the posting</a></div>{% endif %}
+  </div>
+  {% endfor %}
+
+  {% if any_apply_accepted %}
+  <div style="padding:10px 12px;background:#eff6ff;border-radius:6px;margin-bottom:14px;">
+    <strong>What happens next:</strong> queued applications are prepared by the browser assistant (next phase).
+    Before anything is submitted you'll get the completed form to approve. When a form asks for salary
+    expectations, notice period or legal declarations, I'll ask you. I won't guess.
+    {% if missing_profile %}<div style="color:#b45309;margin-top:6px;">Please add to your profile before then: {{ missing_profile|join(', ') }}.</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <div style="font-size:12px;color:#6b7280;">
+    <div style="font-weight:600;margin-bottom:4px;">Commands</div>
+    {% for cmd, what in help_lines %}<div><span style="font-family:Consolas,monospace;">{{ cmd }}</span>: {{ what }}</div>{% endfor %}
+  </div>
+</td></tr>
+</table>
+</body>
+</html>

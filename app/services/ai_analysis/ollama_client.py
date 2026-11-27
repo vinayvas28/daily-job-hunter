@@ -62,17 +62,22 @@ class OllamaAnalyzer:
     def estimate_cost(self, usage: Usage) -> float:
         return 0.0  # runs locally
 
-    def _system_prompt(self, prompt: PromptParts) -> str:
+    def _system_prompt(self, prompt: PromptParts, schema: dict | None = None) -> str:
         # Ollama recommends also stating the schema in the prompt; `format` enforces it.
         return (
             f"{prompt.system}\n"
             "Respond with only a JSON object that matches this JSON schema:\n"
-            f"{json.dumps(self._schema, separators=(',', ':'))}"
+            f"{json.dumps(schema or self._schema, separators=(',', ':'))}"
         )
 
     def analyse(self, prompt: PromptParts) -> AnalysisResponse:
-        system = self._system_prompt(prompt)
-        user = f"{prompt.candidate}\n\n{prompt.job}"
+        return self.complete_json(prompt.system, f"{prompt.candidate}\n\n{prompt.job}", LanguageAnalysisOutput)
+
+    def complete_json(self, system_text: str, user: str, schema_cls: type[pydantic.BaseModel],
+                      timeout: float | None = None) -> AnalysisResponse:
+        """One chat call constrained to ``schema_cls``'s JSON schema, validated with pydantic."""
+        schema = schema_cls.model_json_schema()
+        system = self._system_prompt(PromptParts(system_text, "", ""), schema)
         estimated = (len(system) + len(user)) // CHARS_PER_TOKEN
         if estimated + OUTPUT_RESERVE_TOKENS > self.cfg.num_ctx:
             raise AnalysisFailed(
@@ -83,7 +88,7 @@ class OllamaAnalyzer:
         body = {
             "model": self.cfg.model,
             "stream": False,
-            "format": self._schema,
+            "format": schema,
             "keep_alive": self.cfg.keep_alive,
             "options": {"num_ctx": self.cfg.num_ctx, "temperature": self.cfg.temperature},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -94,14 +99,15 @@ class OllamaAnalyzer:
             body["think"] = self.cfg.think
 
         try:
-            response = self._client.post("/api/chat", json=body)
+            response = self._client.post("/api/chat", json=body,
+                                         **({"timeout": httpx.Timeout(timeout, connect=5.0)} if timeout else {}))
         except httpx.ConnectError as exc:
             raise AnalysisRetryable(
                 f"Ollama is not reachable at {self.cfg.base_url}. Start the Ollama app (or run `ollama serve`)."
             ) from exc
         except httpx.TimeoutException as exc:
             raise AnalysisRetryable(
-                f"Ollama took longer than {self.cfg.request_timeout_seconds:g}s; "
+                f"Ollama took longer than {timeout or self.cfg.request_timeout_seconds:g}s; "
                 "close other apps or raise analysis.ollama.request_timeout_seconds"
             ) from exc
         except httpx.TransportError as exc:
@@ -138,7 +144,7 @@ class OllamaAnalyzer:
         if not content:
             raise AnalysisFailed("model returned an empty answer", usage)
         try:
-            output = LanguageAnalysisOutput.model_validate_json(content)
+            output = schema_cls.model_validate_json(content)
         except pydantic.ValidationError as exc:
             raise AnalysisFailed(f"answer did not match the schema: {exc.error_count()} error(s)", usage) from exc
         return AnalysisResponse(output=output, usage=usage, duration_seconds=duration)

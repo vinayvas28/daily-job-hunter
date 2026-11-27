@@ -61,25 +61,31 @@ class ClaudeAnalyzer:
         )
 
     def analyse(self, prompt: PromptParts) -> AnalysisResponse:
+        content = [
+            # Breakpoint after the candidate block: system + candidate are cached
+            # and reused for every job in the run.
+            {"type": "text", "text": prompt.candidate, "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": prompt.job},
+        ]
+        return self._parse(prompt.system, content, LanguageAnalysisOutput)
+
+    def complete_json(self, system_text: str, user: str, schema_cls: type[pydantic.BaseModel],
+                      timeout: float | None = None) -> AnalysisResponse:
+        """One call constrained to ``schema_cls`` (structured outputs). ``timeout`` in seconds."""
+        return self._parse(system_text, [{"type": "text", "text": user}], schema_cls, timeout)
+
+    def _parse(self, system_text: str, content: list[dict], schema_cls, timeout: float | None = None) -> AnalysisResponse:
+        client = self._client.with_options(timeout=timeout) if timeout and hasattr(self._client, "with_options") \
+            else self._client
         try:
-            response = self._client.messages.parse(
+            response = client.messages.parse(
                 model=self.cfg.model,
                 max_tokens=self.cfg.max_tokens,
-                system=[{"type": "text", "text": prompt.system}],
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            # Breakpoint after the candidate block: system + candidate are cached
-                            # and reused for every job in the run.
-                            {"type": "text", "text": prompt.candidate, "cache_control": {"type": "ephemeral"}},
-                            {"type": "text", "text": prompt.job},
-                        ],
-                    }
-                ],
+                system=[{"type": "text", "text": system_text}],
+                messages=[{"role": "user", "content": content}],
                 thinking={"type": "adaptive"},
                 output_config={"effort": self.cfg.effort},
-                output_format=LanguageAnalysisOutput,
+                output_format=schema_cls,
             )
         except anthropic.RateLimitError as exc:
             raise AnalysisRetryable(f"rate limited: {exc.message}") from exc

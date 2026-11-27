@@ -55,6 +55,7 @@ class ShortlistSection(BaseModel):
 
 
 GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 
 
 class GmailSection(BaseModel):
@@ -63,8 +64,8 @@ class GmailSection(BaseModel):
     # keyring = Windows Credential Manager (recommended); file = token_path (plain JSON, gitignored)
     token_store: Literal["keyring", "file"] = "keyring"
     token_path: str = "data/private/gmail_token.json"
-    # Least privilege: Phase 4 only sends. Phase 5 adds read access (requires re-running gmail-auth).
-    scopes: list[str] = Field(default_factory=lambda: [GMAIL_SEND_SCOPE], min_length=1)
+    # Least privilege: send + read-only (no modify/delete). Changing scopes requires re-running gmail-auth.
+    scopes: list[str] = Field(default_factory=lambda: [GMAIL_SEND_SCOPE, GMAIL_READ_SCOPE], min_length=1)
     send_retries: int = Field(default=2, ge=0, le=5)
 
     @field_validator("scopes")
@@ -79,8 +80,18 @@ class GmailSection(BaseModel):
 class EmailSection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     send_when_empty: bool = True       # send a short "no new matches" email instead of nothing
-    commands_enabled: bool = False     # Phase 5: replies are read and acted on
+    commands_enabled: bool = True      # replies are read and acted on (Phase 5)
     preview_dir: str = "data/private/email_previews"
+
+
+class CommandsSection(BaseModel):
+    """Email command processing (Module F)."""
+
+    model_config = ConfigDict(extra="forbid")
+    lookback_days: int = Field(default=7, ge=1, le=30)          # only read emails this recent
+    max_messages_per_run: int = Field(default=25, ge=1, le=200)
+    llm_suggestions: bool = True       # ask the language model "did you mean ...?" for unclear text (never executed)
+    llm_timeout_seconds: float = Field(default=300, gt=0, le=1800)
 
 
 class DiscoverySection(BaseModel):
@@ -197,6 +208,7 @@ class AppConfig(BaseModel):
     analysis: AnalysisSection = AnalysisSection()
     email: EmailSection = EmailSection()
     gmail: GmailSection = GmailSection()
+    commands: CommandsSection = CommandsSection()
 
 
 def load_app_config(path: Path) -> AppConfig:

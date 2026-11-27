@@ -137,13 +137,22 @@ class GmailClient:
         creds = load_credentials(client_secret_path, scopes, store)
         return cls(build("gmail", "v1", credentials=creds, cache_discovery=False), send_retries)
 
-    def send(self, message: MimeMessage) -> SentMessage:
+    @property
+    def service(self):
+        return self._service
+
+    def send(self, message: MimeMessage, thread_id: str | None = None) -> SentMessage:
+        """Send; with ``thread_id`` (and In-Reply-To/References headers on the message)
+        Gmail files it as a reply in that conversation."""
         from googleapiclient.errors import HttpError
 
+        body = {"raw": build_raw(message)}
+        if thread_id:
+            body["threadId"] = thread_id
         try:
             # num_retries: googleapiclient retries 429/5xx and connection errors with backoff.
             result = (self._service.users().messages()
-                      .send(userId="me", body={"raw": build_raw(message)})
+                      .send(userId="me", body=body)
                       .execute(num_retries=self.send_retries))
         except HttpError as exc:
             status = getattr(exc, "status_code", None) or getattr(exc.resp, "status", 0)

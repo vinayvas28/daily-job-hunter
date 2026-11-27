@@ -40,11 +40,15 @@ def render(template: str, timezone: str, **context) -> tuple[str, str]:
     return html, re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
 
 
-def build_message(to: str, subject: str, text: str, html: str | None = None) -> MimeMessage:
+def build_message(to: str, subject: str, text: str, html: str | None = None,
+                  in_reply_to: str | None = None, references: str | None = None) -> MimeMessage:
     msg = MimeMessage()
     msg["To"] = to
     msg["Subject"] = subject
-    msg["X-Daily-Job-Hunter"] = "1"  # lets Phase 5 recognise the app's own emails
+    msg["X-Daily-Job-Hunter"] = "1"  # lets the reply reader recognise (and skip) the app's own emails
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = f"{references} {in_reply_to}".strip() if references else in_reply_to
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")

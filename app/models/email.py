@@ -13,6 +13,7 @@ class EmailKind:
     DAILY_DIGEST = "DAILY_DIGEST"
     TEST = "TEST"
     NOTIFICATION = "NOTIFICATION"  # Phase 7: application status emails
+    COMMAND_REPLY = "COMMAND_REPLY"  # Phase 5: answer to an emailed command
 
 
 class EmailStatus:
