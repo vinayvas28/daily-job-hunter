@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Daily Job Hunter</title></head>
+{# Inline styles; everything autoescaped (labels and values come from the website). #}
+<body style="margin:0;padding:16px;background:#f3f4f6;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2937;font-size:14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;background:#ffffff;border-radius:8px;margin:0 auto;">
+<tr><td style="padding:20px 24px;">
+  <div style="font-size:12px;color:#6b7280;font-weight:600;">{{ public_id }}</div>
+  <div style="font-size:18px;font-weight:600;">{{ title }}</div>
+  <div style="color:#374151;margin-bottom:12px;">{{ company }}</div>
+
+  {% if status == 'AWAITING_APPROVAL' %}
+  <div style="padding:10px 12px;background:#ecfdf5;border-left:4px solid #15803d;margin-bottom:14px;">
+    <strong>The form is filled in and was NOT submitted.</strong> The assistant stopped before the "{{ submit_label }}" button.
+    Please check every value below and the attached screenshots. Approving and submitting come in the next update;
+    until then you can also apply yourself using the link.
+  </div>
+  {% elif status == 'NEEDS_INPUT' %}
+  <div style="padding:10px 12px;background:#fffbeb;border-left:4px solid #b45309;margin-bottom:14px;">
+    <strong>Some required questions need your answer.</strong> Nothing was guessed and nothing was submitted.
+    Add your answers to <span style="font-family:Consolas,monospace;">{{ answers_file }}</span>
+    (see config/answers.example.yaml); the application is prepared again automatically on the next run.
+  </div>
+  {% elif status == 'MANUAL_ACTION_REQUIRED' %}
+  <div style="padding:10px 12px;background:#fef2f2;border-left:4px solid #b91c1c;margin-bottom:14px;">
+    <strong>Please apply yourself.</strong> {{ blocker or 'No application form could be found on the page.' }}
+    The assistant does not get past CAPTCHAs, logins or bot checks.
+  </div>
+  {% else %}
+  <div style="padding:10px 12px;background:#fef2f2;border-left:4px solid #b91c1c;margin-bottom:14px;">
+    <strong>The form could not be prepared.</strong> {{ error }}
+  </div>
+  {% endif %}
+
+  {% if needs %}
+  <div style="font-weight:600;margin:8px 0 4px;">Needs your answer</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;width:100%;">
+    {% for n in needs %}<tr><td style="padding:3px 8px 3px 0;vertical-align:top;"><strong>{{ n.label }}</strong></td><td style="padding:3px 0;color:#6b7280;">{{ n.reason }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  {% if filled %}
+  <div style="font-weight:600;margin:14px 0 4px;">Filled in ({{ filled|length }})</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;width:100%;border-collapse:collapse;">
+    <tr style="color:#6b7280;text-align:left;"><th style="padding:3px 8px 3px 0;">Field</th><th style="padding:3px 8px 3px 0;">Value on the form</th><th style="padding:3px 0;">From</th></tr>
+    {% for f in filled %}
+    <tr style="border-top:1px solid #f3f4f6;"><td style="padding:3px 8px 3px 0;vertical-align:top;">{{ f.label }}</td>
+      <td style="padding:3px 8px 3px 0;vertical-align:top;">{{ f.shown or f.value }}{% if f.value and f.shown and f.shown != f.value and f.action != 'UPLOAD' %} <span style="color:#b45309;">(form shows "{{ f.shown }}")</span>{% endif %}</td>
+      <td style="padding:3px 0;vertical-align:top;color:#6b7280;">{{ f.source }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  {% if consent %}
+  <div style="font-weight:600;margin:14px 0 4px;">Declarations (NOT ticked; ticked only if you approve)</div>
+  <ul style="margin:0;padding-left:18px;font-size:13px;">{% for c in consent %}<li>{{ c }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if blank %}
+  <div style="font-weight:600;margin:14px 0 4px;color:#6b7280;">Left blank (optional)</div>
+  <div style="font-size:12px;color:#6b7280;">{% for b in blank %}{{ b.label }}{% if b.reason %} ({{ b.reason }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</div>
+  {% endif %}
+
+  {% for n in notes %}<div style="font-size:12px;color:#b45309;margin-top:10px;">⚠ {{ n }}</div>{% endfor %}
+  {% if link %}<div style="margin-top:14px;"><a href="{{ link }}" style="color:#2563eb;">Open the application page</a></div>{% endif %}
+  <div style="font-size:11px;color:#9ca3af;margin-top:14px;">Every value comes from your profile, your resume file or your own answers file. Nothing is ever submitted without your explicit approval.</div>
+</td></tr>
+</table>
+</body>
+</html>

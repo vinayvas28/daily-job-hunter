@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- DEMO FORM (fictional company) reproducing structures seen on a real Greenhouse form (2026-11-27):
+     react-select comboboxes + invisible "requiredInput" validation proxies, file inputs labelled only
+     "Attach" (ids resume / cover_letter), "I Agree" checkboxes whose question is a separate label,
+     a country picker with "British Indian Ocean Territory" next to "India", "Sex", and a visa question. -->
+<html lang="en"><head><meta charset="utf-8"><title>Apply - GreenCo</title>
+<style>.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.requiredInput{opacity:0;width:1px;height:1px;position:absolute} .menu li{cursor:pointer}</style></head>
+<body><form onsubmit="event.preventDefault(); document.body.setAttribute('data-submitted','yes');">
+<label for="first_name">First Name*</label><input id="first_name" aria-required="true">
+
+<label id="country-label" for="country">Country*</label>
+<div class="select"><input id="country" role="combobox" aria-labelledby="country-label" aria-required="true" autocomplete="off">
+<input class="requiredInput" required tabindex="-1"></div>
+<ul class="menu" id="country-menu" role="listbox" hidden></ul>
+
+<div class="file"><div>Resume/CV*</div><label for="resume" class="btn">Attach</label>
+<input id="resume" type="file" class="visually-hidden"></div>
+<div class="file"><div>Cover Letter</div><label for="cover_letter" class="btn">Attach</label>
+<input id="cover_letter" type="file" class="visually-hidden"></div>
+
+<label id="question_1[]-label" for="question_1[]">How did you learn about this job?*</label>
+<div class="select"><input id="question_1[]" role="combobox" aria-labelledby="question_1[]-label" aria-required="true" autocomplete="off">
+<input class="requiredInput" required tabindex="-1"></div>
+
+<label id="question_2[]-label" for="question_2[]">Do you, now or in the future, require a work visa to work in the country for which you are applying?*</label>
+<div class="select"><input id="question_2[]" role="combobox" aria-labelledby="question_2[]-label" aria-required="true" autocomplete="off">
+<input class="requiredInput" required tabindex="-1"></div>
+
+<div><label id="question_3[]-label">I acknowledge that I have read the Candidate Privacy Notice*</label>
+<label><input type="checkbox" name="question_3[]" id="question_3[]_1" required> I Agree</label></div>
+
+<label for="sex">Sex</label><select id="sex"><option>Select...</option><option>Male</option><option>Female</option></select>
+<button type="submit">Apply</button></form>
+<script>
+const COUNTRIES = ['British Indian Ocean Territory +246', 'India +91', 'Indonesia +62'];
+const input = document.getElementById('country'), menu = document.getElementById('country-menu');
+input.addEventListener('input', () => {
+  const q = input.value.toLowerCase(); menu.innerHTML = '';
+  for (const c of COUNTRIES.filter(c => q && c.toLowerCase().includes(q))) {
+    const li = document.createElement('li'); li.setAttribute('role', 'option'); li.textContent = c;
+    li.onclick = () => { input.value = c; menu.hidden = true; }; menu.appendChild(li);
+  }
+  menu.hidden = !menu.children.length;
+});
+</script></body></html>

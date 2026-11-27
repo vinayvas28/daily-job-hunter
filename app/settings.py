@@ -200,6 +200,19 @@ class AnalysisSection(BaseModel):
     anthropic: AnthropicProviderSection = AnthropicProviderSection()
 
 
+class ApplicationsSection(BaseModel):
+    """Browser automation (Module G)."""
+
+    model_config = ConfigDict(extra="forbid")
+    answers_file: str = "data/private/answers.yaml"
+    screenshot_dir: str = "data/private/screenshots"
+    headless: bool = True
+    page_timeout_seconds: float = Field(default=30, gt=0, le=300)
+    max_pages: int = Field(default=6, ge=1, le=20)
+    max_per_run: int = Field(default=3, ge=1, le=20)
+    attach_screenshots: int = Field(default=2, ge=0, le=6)  # in the review email
+
+
 class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     app: AppSection = AppSection()
@@ -209,6 +222,7 @@ class AppConfig(BaseModel):
     email: EmailSection = EmailSection()
     gmail: GmailSection = GmailSection()
     commands: CommandsSection = CommandsSection()
+    applications: ApplicationsSection = ApplicationsSection()
 
 
 def load_app_config(path: Path) -> AppConfig:

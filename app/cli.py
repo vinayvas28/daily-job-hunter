@@ -628,6 +628,98 @@ def show_commands(obj: Context, limit: int) -> None:
                 click.echo(f"    error: {m.error[:100]}")
 
 
+# ---------------------------------------------------------------- Applications (Phase 6a)
+def _answer_book(obj: Context):
+    from app.services.applications import AnswerBook, AnswersError, load_answers
+    from app.services.profile import get_profile
+
+    cfg = obj.settings.app_config.applications
+    try:
+        answers = load_answers(obj.settings.project_root / cfg.answers_file)
+    except AnswersError as exc:
+        raise click.ClickException(str(exc)) from exc
+    with session_scope(obj.session_factory) as session:
+        profile = get_profile(session)
+        if profile is None:
+            raise click.ClickException("No profile in the database. Run: python -m app.cli import-profile")
+        return AnswerBook.build(profile, answers, obj.settings.project_root)
+
+
+def _browser(obj: Context, headed: bool, subdir: str = ""):
+    from app.services.applications import ApplicationBrowser
+
+    cfg = obj.settings.app_config.applications
+    return ApplicationBrowser(headless=cfg.headless and not headed, timeout_seconds=cfg.page_timeout_seconds,
+                              max_pages=cfg.max_pages,
+                              screenshot_dir=obj.settings.project_root / cfg.screenshot_dir / subdir)
+
+
+def _print_prepare(result) -> None:
+    click.echo(f"Outcome: {result.outcome}  (pages: {result.pages}; stopped before: {result.submit_label or '-'})")
+    if result.blocker:
+        click.secho(f"Blocked: {result.blocker.detail}", fg="red")
+    if result.error:
+        click.secho(f"Error: {result.error}", fg="red")
+    for f in result.fields:
+        shown = f.shown or (f.value or "")
+        click.echo(f"  p{f.page} {f.action:19} {f.label[:45]:45} {shown[:40]!r:42} {f.source}{'  ' + f.reason if f.reason else ''}")
+    for path in result.screenshots:
+        click.echo(f"Screenshot: {path}")
+
+
+@cli.command("try-form")
+@click.argument("url")
+@click.option("--headed", is_flag=True, help="Show the browser window.")
+@click.pass_obj
+def try_form(obj: Context, url: str, headed: bool) -> None:
+    """Fill a form with your data and STOP before submit. Records nothing, emails nothing.
+
+    Use it on the local demo forms (tests/fixtures/forms/*.html) or to preview a real form.
+    """
+    from pathlib import Path
+
+    if not url.startswith(("http://", "https://", "file://")):
+        path = Path(url)
+        if not path.exists():
+            raise click.ClickException(f"{url} is not a URL or an existing file")
+        url = path.resolve().as_uri()
+    _print_prepare(_browser(obj, headed, "try").prepare(url, _answer_book(obj), tag="try"))
+
+
+@cli.command("prepare-applications")
+@click.option("--job", "jobs", multiple=True, help="Only these jobs (e.g. JOB-012); they must have an APPLY request.")
+@click.option("--headed", is_flag=True, help="Show the browser window.")
+@click.option("--no-email", is_flag=True, help="Don't send the review email.")
+@click.pass_obj
+def prepare_applications(obj: Context, jobs: tuple[str, ...], headed: bool, no_email: bool) -> None:
+    """Prepare queued applications (fill forms, stop before submit) and email them for review."""
+    from app.services.applications import ApplicationPreparer, AnswersError
+
+    send = None
+    if not no_email:
+        if not obj.settings.authorised_email:
+            raise click.ClickException("Set AUTHORISED_EMAIL in .env (or use --no-email).")
+        send = _gmail_sender(obj.settings)()
+    preparer = ApplicationPreparer(obj.session_factory, obj.settings, _browser(obj, headed), send)
+    with record_execution(obj.session_factory, "prepare_applications") as run:
+        try:
+            reports = preparer.run(_parse_job_ids(jobs) or None)
+        except (ValueError, AnswersError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        run.details = {"applications": [r.__dict__ for r in reports]}
+        run.message = "; ".join(f"{r.job_ref} {r.status}" for r in reports) or "nothing queued"
+    if not reports:
+        click.echo("No queued application requests to prepare. (Reply APPLY JOB-xxx to a digest to queue one.)")
+    for r in reports:
+        line = f"  {r.job_ref}  {r.status:24} filled {r.filled}"
+        if r.needs_input:
+            line += f"; needs your input: {', '.join(r.needs_input)}"
+        if r.detail:
+            line += f"; {r.detail[:100]}"
+        line += "; review email sent" if r.emailed else ""
+        click.echo(line)
+
+
 @cli.command("set-dashboard-password")
 @click.password_option("--password", prompt="New dashboard password", confirmation_prompt=True)
 @click.pass_obj

@@ -41,7 +41,8 @@ def render(template: str, timezone: str, **context) -> tuple[str, str]:
 
 
 def build_message(to: str, subject: str, text: str, html: str | None = None,
-                  in_reply_to: str | None = None, references: str | None = None) -> MimeMessage:
+                  in_reply_to: str | None = None, references: str | None = None,
+                  attachments: list[Path] | None = None) -> MimeMessage:
     msg = MimeMessage()
     msg["To"] = to
     msg["Subject"] = subject
@@ -52,4 +53,8 @@ def build_message(to: str, subject: str, text: str, html: str | None = None,
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
+    for path in attachments or []:
+        if path.suffix.lower() != ".png":
+            raise ValueError(f"only PNG screenshots may be attached, got {path.name}")
+        msg.add_attachment(path.read_bytes(), maintype="image", subtype="png", filename=path.name)
     return msg

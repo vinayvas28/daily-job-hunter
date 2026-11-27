@@ -106,7 +106,33 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
 - [x] Live: reply "DETAILS JOB-002 / Should I apply for JOB-012?" → details sent, question held for
       confirmation, quoted digest ignored, reply threaded; re-run processed nothing twice
 - [x] Live: reply "APPLY JOB-012" → application request queued (JOB-012 → APPLICATION_REQUESTED), confirmation sent
-## Phase 6 – Playwright automation (demo forms first)
+## Phase 6a – Browser automation: prepare + review, no submission (2026-11-27)
+- [x] Playwright 1.65 + Chromium 159; ~1 GB RAM free, so never run alongside the loaded Qwen model
+- [x] Field detection (labels via aria/label/legend/id; honeypots and invisible proxies skipped;
+      hidden-step file inputs ignored; stale tags cleared per scan)
+- [x] Classifier: PROFILE / ANSWERS / CONSENT / EEO / UNKNOWN; planner with sources; option matching
+      by whole words and numeric ranges, never a guess between several options
+- [x] Answer sources: profile, resume file, `data/private/answers.yaml` (+ `custom_answers`);
+      YAML Yes/No booleans kept as words
+- [x] Safety: submit-like buttons refused in code (tested); only "Next/Continue" clicked; posting "Apply"
+      LINKS followed, never "Apply" BUTTONS (one-click apply); visible CAPTCHA/login/bot wall = stop;
+      invisible reCAPTCHA noted; consent boxes held for approval
+- [x] 10 local demo forms (single/multi-page, combobox, CAPTCHA, invisible CAPTCHA, login, submit trap,
+      one-click, posting link, Greenhouse structures)
+- [x] `applications` table; jobs → AWAITING_APPROVAL / IN_PROGRESS / MANUAL_ACTION_REQUIRED / FAILED;
+      review email with field table, sources, needs-input, declarations, screenshots
+- [x] CLI: `try-form URL` (no records), `prepare-applications [--job] [--headed] [--no-email]`
+- [x] Real Zscaler (JOB-012) preview exposed 6 issues, all fixed with regression tests (resume behind
+      "Attach", "India" vs "British Indian Ocean Territory", react-select proxy inputs, visa = sponsorship,
+      "I Agree" without its question, Sex as EEO) + reported submit button + custom answers
+- [x] Real run JOB-012: 8 filled (resume upload verified in screenshot), 9 need your answers,
+      3 declarations held, stopped before "Submit application"; review email sent
+- [x] 556 offline tests passing
+- [ ] (!) Fill data/private/answers.yaml for the 9 Zscaler questions, then re-run prepare-applications
+
+## Phase 6b – Approval and verified submission
+- [ ] `APPROVE JOB-xxx` command (email + dashboard later), re-fill and compare with the approved snapshot
+- [ ] Tick approved declarations, click submit once, verify a confirmation; APPLIED only with evidence
 ## Phase 7 – Application tracking + confirmation emails
 ## Phase 8 – Dashboard completion + Task Scheduler + end-to-end tests
 

@@ -18,3 +18,4 @@ google-api-python-client==2.202.0  # Gmail API
 google-auth-oauthlib==1.5.0        # One-time OAuth sign-in (installed-app flow)
 google-auth==2.63.1                # Credentials / token refresh
 keyring==25.7.0                    # Stores the Gmail refresh token in Windows Credential Manager
+playwright==1.65.2                 # Browser automation for application forms (then: python -m playwright install chromium)

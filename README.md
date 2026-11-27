@@ -171,6 +171,37 @@ that Gmail can authenticate are accepted; others are logged and ignored.
 Reading replies needs read-only Gmail access: after upgrading to Phase 5, run
 `gmail-auth` once more and approve the extra permission.
 
+## Preparing applications (browser assistant)
+
+After `APPLY JOB-xxx`, the assistant opens the application form in its own
+Chromium, fills what it can, and **stops before the submit button**. You get a
+review email listing every field, its value and where that value came from,
+plus screenshots. Phase 6a never submits.
+
+Every value comes from one of three places:
+
+| Source | Examples |
+|---|---|
+| your profile (`profile.yaml`, matching your resume) | name, email, phone, city, LinkedIn, degree, school, years of experience |
+| your resume file | the uploaded CV |
+| **your answers file** `data/private/answers.yaml` | salary, notice period, work authorisation, sponsorship, plus `custom_answers` for anything else |
+
+Anything else is **never guessed**: if a form requires it, you're asked. Voluntary
+demographic questions are left blank unless you answer them. Consent and
+declaration boxes are never ticked while preparing. CAPTCHAs, logins and bot
+checks stop the assistant, and you get the link to apply yourself.
+
+```powershell
+copy config\answers.example.yaml data\private\answers.yaml          # then fill in what you're happy to state
+.venv\Scripts\python -m playwright install chromium                  # one-time browser download (~150 MB)
+.venv\Scripts\python -m app.cli try-form tests\fixtures\forms\single_page.html --headed   # watch it on a demo form
+.venv\Scripts\python -m app.cli prepare-applications                 # prepare queued APPLY requests + email review
+```
+
+Tip: write `Yes`/`No` as you like; they reach forms as "Yes"/"No". If you
+update `answers.yaml`, applications waiting for input are prepared again
+automatically on the next run.
+
 ## Where things live
 
 | Path | Contents | In Git? |

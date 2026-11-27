@@ -179,6 +179,29 @@ trust needs the address *and* Gmail-verified authenticity. Job postings and
 model output are untrusted, so they're escaped in replies and can't create
 commands. Email can't change your profile at all.
 
+## Browser automation (Phase 6a)
+
+```
+ApplicationRequest (queued by APPLY) ─► ApplicationPreparer ─► ApplicationBrowser.prepare(url, AnswerBook)
+   goto ─► find_blocker ─► detect_fields ─► plan_fields ─► fill / select / upload ─► read back ─► screenshot
+   ─► Next/Continue only (click_navigation refuses submit-like) ─► stop at Submit
+   ─► Application row + job status ─► review email (fields, sources, needs input, declarations, screenshots)
+```
+
+| File | Responsibility |
+|---|---|
+| `answers.py` | AnswerBook: profile facts, resume, answers.yaml (+custom answers); nothing else |
+| `classify.py` | Label → (key, category); consent/EEO checked before name-like rules |
+| `detect.py` | In-page JS: controls, labels, required, options; skips honeypots/proxies |
+| `planner.py` | Per-field action + value + source + reason; strict option matching |
+| `blockers.py` | Visible CAPTCHA, password login, bot walls; invisible reCAPTCHA noted |
+| `browser.py` | Playwright session, navigation guard, combobox handling, read-back |
+| `service.py` | Queue selection (incl. retry after answers change), records, review email |
+
+**Why stop before Submit even when everything is filled?** The spec requires your
+explicit approval. 6b will re-fill, compare the values with the snapshot you
+approved, tick only the declarations you saw, and click submit once.
+
 ## Data model (Phase 1)
 
 ```

@@ -1,0 +1,41 @@
+{{ public_id }}  {{ title }}
+{{ company }}
+
+{% if status == 'AWAITING_APPROVAL' %}
+THE FORM IS FILLED IN AND WAS NOT SUBMITTED. The assistant stopped before the "{{ submit_label }}" button. Please check every value below and the attached screenshots. Approving and submitting come in the next update; until then you can also apply yourself using the link.
+{% elif status == 'NEEDS_INPUT' %}
+SOME REQUIRED QUESTIONS NEED YOUR ANSWER. Nothing was guessed and nothing was submitted. Add your answers to {{ answers_file }} (see config/answers.example.yaml); the application is prepared again automatically on the next run.
+{% elif status == 'MANUAL_ACTION_REQUIRED' %}
+PLEASE APPLY YOURSELF. {{ blocker or 'No application form could be found on the page.' }} The assistant does not get past CAPTCHAs, logins or bot checks.
+{% else %}
+THE FORM COULD NOT BE PREPARED. {{ error }}
+{% endif %}
+
+{% if needs %}
+Needs your answer:
+{% for n in needs %}  - {{ n.label }}: {{ n.reason }}
+{% endfor %}
+
+{% endif %}
+{% if filled %}
+Filled in ({{ filled|length }}):
+{% for f in filled %}  - {{ f.label }}: {{ f.shown or f.value }}   [{{ f.source }}]
+{% endfor %}
+
+{% endif %}
+{% if consent %}
+Declarations (NOT ticked; ticked only if you approve):
+{% for c in consent %}  - {{ c }}
+{% endfor %}
+
+{% endif %}
+{% if blank %}
+Left blank (optional): {% for b in blank %}{{ b.label }}{% if not loop.last %}; {% endif %}{% endfor %}
+
+{% endif %}
+{% for n in notes %}Note: {{ n }}
+{% endfor %}
+{% if link %}Application page: {{ link }}
+{% endif %}
+
+Every value comes from your profile, your resume file or your own answers file. Nothing is ever submitted without your explicit approval.

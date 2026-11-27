@@ -1,0 +1,37 @@
+# Answers to application-form questions that are NOT facts on your resume.
+# Copy to data/private/answers.yaml (gitignored) and fill in only what you're
+# happy to have used. Anything left blank is NEVER guessed: if a form requires
+# it, the app stops and asks you.
+#
+# THIS FILE IS A COMMITTED TEMPLATE: keep it blank. Put your real answers in
+# data/private/answers.yaml.
+#
+# Profile facts (name, email, phone, location, LinkedIn, degree, school,
+# graduation year, years of experience, resume) come from your profile instead.
+
+# Compensation / availability
+salary_expectation:            # e.g. "6 LPA" (used for every job; per-job values can be added later)
+notice_period:                 # e.g. "Immediately available" / "30 days"
+earliest_start_date:           # e.g. "Immediately"
+
+# Legal / eligibility (these are declarations you make: answer them yourself)
+work_authorization_india:      # e.g. "Yes"  (Are you legally authorised to work in India?)
+requires_sponsorship:          # e.g. "No"   (Will you require visa sponsorship?)
+willing_to_relocate:           # e.g. "Yes"
+
+# Employment (only if true right now)
+current_company:               # leave blank if not currently employed
+current_title:
+
+# Other common questions
+how_did_you_hear:              # e.g. "Company careers page"
+portfolio_url:
+
+# Any other question, matched by words that appear in it (case-insensitive;
+# the longest matching phrase wins). Used only for questions that aren't
+# profile facts, and never to tick consent/declaration boxes.
+custom_answers:
+  # "home address": "Flat 1, Example Road, Gurugram, Haryana 122001, India"
+  # "previously worked for": "No"
+  # "procurement or contract award": "No"
+  # "sex": "Male"            # voluntary questions: only if you choose to answer

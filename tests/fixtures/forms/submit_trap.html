@@ -1,0 +1,6 @@
+<!doctype html>
+<!-- DEMO FORM: the only way forward is "Submit and continue", which submits. Must NOT be clicked while preparing. -->
+<html lang="en"><head><meta charset="utf-8"><title>TrapCo</title></head>
+<body><form onsubmit="event.preventDefault(); document.body.setAttribute('data-submitted','yes');">
+<label for="fn">First name *</label><input id="fn" required>
+<button type="submit">Submit and continue</button></form></body></html>

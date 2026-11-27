@@ -116,3 +116,12 @@ analysis:
       output_per_mtok: 0.50
       cache_read_multiplier: 0.1
       cache_write_multiplier: 1.25
+
+applications:
+  answers_file: data/private/answers.yaml   # your own answers (salary, notice, eligibility); see config/answers.example.yaml
+  screenshot_dir: data/private/screenshots  # screenshots contain personal data: kept private
+  headless: true               # false = watch the browser fill the form
+  page_timeout_seconds: 30
+  max_pages: 6
+  max_per_run: 3               # applications prepared per run (each starts a browser)
+  attach_screenshots: 2        # screenshots attached to the review email

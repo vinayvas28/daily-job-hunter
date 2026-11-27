@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- DEMO FORM (fictional company). Modelled on common ATS layouts. -->
+<html lang="en"><head><meta charset="utf-8"><title>Apply: Support Engineer - DemoCo</title>
+<style>.hp{display:none} label{display:block;margin-top:8px} .file-wrap input[type=file]{opacity:0;position:absolute;width:1px;height:1px}</style></head>
+<body>
+<h1>Support Engineer</h1>
+<form id="application" onsubmit="event.preventDefault(); document.body.setAttribute('data-submitted','yes'); document.getElementById('thanks').hidden=false;">
+  <label for="first_name">First Name *</label><input id="first_name" name="first_name" required>
+  <label for="last_name">Last Name *</label><input id="last_name" name="last_name" required>
+  <label for="email">Email *</label><input id="email" type="email" name="email" required>
+  <label for="phone">Phone *</label><input id="phone" type="tel" name="phone" required>
+  <label for="city">Location (City) *</label><input id="city" name="city" required>
+
+  <div class="file-wrap"><label for="resume">Resume/CV *</label><button type="button" onclick="document.getElementById('resume').click()">Attach</button>
+  <input id="resume" type="file" name="resume" required accept=".pdf"></div>
+
+  <label for="linkedin">LinkedIn Profile</label><input id="linkedin" name="linkedin">
+  <label for="website">Website</label><input id="website" name="website">
+  <input class="hp" name="company_website_confirm" aria-label="Leave this field empty">
+
+  <label for="auth">Are you legally authorized to work in India? *</label>
+  <select id="auth" name="auth" required><option value="">Select...</option><option>Yes</option><option>No</option></select>
+
+  <fieldset><legend>Will you now or in the future require visa sponsorship? *</legend>
+    <label><input type="radio" name="sponsor" value="yes" required> Yes</label>
+    <label><input type="radio" name="sponsor" value="no"> No</label></fieldset>
+
+  <label for="salary">Expected annual salary (INR) *</label><input id="salary" name="salary" required>
+
+  <label for="exp">Years of relevant experience</label>
+  <select id="exp" name="exp"><option value="">Please select</option><option>0-1 years</option><option>1-3 years</option><option>3-5 years</option><option>5+ years</option></select>
+
+  <label for="hear">How did you hear about us?</label>
+  <select id="hear" name="hear"><option value="">Select...</option><option>LinkedIn</option><option>Company careers page</option><option>Referral</option></select>
+
+  <h3>Voluntary self-identification</h3>
+  <label for="gender">Gender</label><select id="gender" name="gender"><option value="">Select...</option><option>Male</option><option>Female</option><option>Decline to self-identify</option></select>
+
+  <label><input type="checkbox" id="privacy" name="privacy" required> I have read and agree to the Privacy Policy *</label>
+  <label><input type="checkbox" id="talent" name="talent"> I consent to being contacted about future roles</label>
+
+  <button type="submit">Submit application</button>
+</form>
+<p id="thanks" hidden>Thank you for applying! Your application has been received.</p>
+</body></html>
