@@ -74,6 +74,8 @@ def settings(tmp_path: Path):
             "LOG_DIR": str(tmp_path / "logs"),
             "DASHBOARD_USERNAME": "admin",
             "DASHBOARD_PASSWORD_HASH": generate_password_hash(TEST_PASSWORD),
+            # Never let tests pick up a real key from the environment.
+            "ANTHROPIC_API_KEY": "",
         },
         project_root=PROJECT_ROOT,
     )

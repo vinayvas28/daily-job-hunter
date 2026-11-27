@@ -42,10 +42,35 @@ Legend: [x] done and verified · [ ] to do · (!) needs action from Vinay
 - [ ] (!) Decide whether to add roles surfaced by the audit (e.g. "ServiceNow Platform Support",
       "Functional Consultant", "IT Support") as aliases in `config.yaml`
 
-## Phase 3 – Claude analysis
-- [ ] Claude client service, structured JSON output, scoring rubric
-- [ ] Resume text extraction (from the real PDF)
-- [ ] Scoring-consistency tests
+## Phase 3 – AI job analysis (in progress, 2026-11-27)
+Decision: analysis runs on a **free local model via Ollama** (user's choice, to avoid API cost).
+The Claude API path is kept and selectable with `analysis.provider: anthropic`.
+- [x] Profile reconciled with the resume PDF (institution, years, contact, summary, skills)
+- [x] Resume text extracted locally (pypdf); name/email/phone/profile links removed before use
+- [x] Fixed 6-dimension rubric (100 points); overall score computed in code, ranges validated
+- [x] Prompt: untrusted job text delimited and defanged; claims restricted to resume evidence
+- [x] Provider interface: Ollama (JSON-schema constrained output, explicit context size,
+      pre-send size check) and Claude (structured outputs, refusal handling, caching)
+- [x] `job_analyses` table + migration; staleness tracked by candidate/rubric/model hash
+- [x] CLI: `analyse-jobs [--job] [--limit] [--force] [--dry-run]`, `show-analysis`,
+      `check-consistency [--sampled]`; `check-config` reports Ollama/model status
+- [x] Dashboard: match score column, sort by best match, full analysis on job page
+- [x] 259 offline tests passing (fake model servers)
+- [x] Ollama 0.40.18 + qwen2.5:3b installed by the user
+- [x] First real run (LLM-scored): 4.5 min/job and factual errors (invented degree/years requirement,
+      resume skills called missing). Scored GitLab CSE 40 instead of ~64. Design changed:
+- [x] **Hybrid analysis**: Python extracts requirements and scores them; Qwen only writes
+      the summary, responsibilities and links. Evidence per requirement stored in `analysis_evidence`
+      (status MATCHED / PARTIAL / MISSING / NOT_SPECIFIED, evidence from both sides, source, confidence)
+- [x] Configurable weights/credit/degree-equivalence in `config.yaml`; skills taxonomy in `config/skills.yaml`
+- [x] Grounding check on model text; model cannot affect score (tested with a hostile answer)
+- [x] GitLab regression suite (all 5 original errors) + 8 more defects found by auditing all 16 real
+      postings, each fixed with a regression test (Notion years, Zeta "3+ ... at least 1+", HighRadius
+      degree alternatives, Celonis programme blurb, resume category labels, BI vs BA skill groups,
+      Elastic benefits heading, inline headings)
+- [x] Python-only scores for all 16 real jobs (32–94; ~3 s total)
+- [x] 370 offline tests passing
+- [ ] Qwen text for all jobs. Measured: >10 min/job with 0.24 GB RAM free (memory-starved laptop)
 
 ## Phase 4 – Gmail (OAuth, HTML template, daily email)
 ## Phase 5 – Email command processing

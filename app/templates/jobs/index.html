@@ -1,29 +1,47 @@
 {% extends "base.html" %}
 {% block title %}Jobs · {{ app_name }}{% endblock %}
+{# Builds the current URL with some query args overridden. Jinja macros receive
+   extra keyword arguments in the implicit `kwargs` variable. #}
+{% macro qs() -%}
+  {%- set args = dict(priority=priority, inactive='1' if show_inactive else None, sort=sort) -%}
+  {%- set _ = args.update(kwargs) -%}
+  {{ url_for('jobs.index', **args) }}
+{%- endmacro %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h1 class="h3 mb-0">Discovered jobs <span class="text-body-secondary fs-6">{{ total }}</span></h1>
-  <div class="btn-group btn-group-sm" role="group" aria-label="Filter">
-    <a class="btn btn-outline-secondary {{ 'active' if not priority }}" href="{{ url_for('jobs.index', inactive='1' if show_inactive else None) }}">All roles</a>
-    <a class="btn btn-outline-secondary {{ 'active' if priority == 'primary' }}" href="{{ url_for('jobs.index', priority='primary', inactive='1' if show_inactive else None) }}">Primary</a>
-    <a class="btn btn-outline-secondary {{ 'active' if priority == 'secondary' }}" href="{{ url_for('jobs.index', priority='secondary', inactive='1' if show_inactive else None) }}">Secondary</a>
-    <a class="btn btn-outline-secondary {{ 'active' if show_inactive }}" href="{{ url_for('jobs.index', priority=priority, inactive=None if show_inactive else '1') }}">Include closed</a>
+  <div class="d-flex flex-wrap gap-2">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Sort">
+      <a class="btn btn-outline-secondary {{ 'active' if sort == 'score' }}" href="{{ qs(sort='score', page=None) }}">Best match</a>
+      <a class="btn btn-outline-secondary {{ 'active' if sort == 'posted' }}" href="{{ qs(sort='posted', page=None) }}">Newest</a>
+    </div>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Filter">
+      <a class="btn btn-outline-secondary {{ 'active' if not priority }}" href="{{ qs(priority=None, page=None) }}">All roles</a>
+      <a class="btn btn-outline-secondary {{ 'active' if priority == 'primary' }}" href="{{ qs(priority='primary', page=None) }}">Primary</a>
+      <a class="btn btn-outline-secondary {{ 'active' if priority == 'secondary' }}" href="{{ qs(priority='secondary', page=None) }}">Secondary</a>
+      <a class="btn btn-outline-secondary {{ 'active' if show_inactive }}" href="{{ qs(inactive=None if show_inactive else '1', page=None) }}">Include closed</a>
+    </div>
   </div>
 </div>
 
-{% if not jobs %}
+{% if not rows %}
   <div class="alert alert-info">No jobs yet. Run <code>.venv\Scripts\python -m app.cli discover-jobs</code>.</div>
 {% else %}
 <div class="card">
   <div class="table-responsive">
     <table class="table table-hover table-sm mb-0 align-middle">
       <thead>
-        <tr><th>ID</th><th>Role</th><th>Company</th><th>Location</th><th>Experience</th><th>Posted</th></tr>
+        <tr><th>ID</th><th class="text-end">Match</th><th>Role</th><th>Company</th><th>Location</th><th>Experience</th><th>Posted</th></tr>
       </thead>
       <tbody>
-      {% for job in jobs %}
+      {% for job, job_score in rows %}
         <tr class="{{ 'text-body-secondary' if not job.is_active }}">
           <td class="text-nowrap"><a href="{{ url_for('jobs.detail', job_id=job.id) }}">{{ job.public_id }}</a></td>
+          <td class="text-end">
+            {% if job_score is not none %}
+              <span class="badge {{ 'text-bg-success' if job_score >= 70 else ('text-bg-warning' if job_score >= 50 else 'text-bg-secondary') }}">{{ job_score }}</span>
+            {% else %}<span class="small text-body-secondary">—</span>{% endif %}
+          </td>
           <td>
             {{ job.title }}
             <div class="small text-body-secondary">matched: {{ job.matched_role }}{% if job.role_priority == 'secondary' %} (secondary){% endif %}</div>
@@ -43,12 +61,13 @@
     </table>
   </div>
 </div>
+<p class="small text-body-secondary mt-2">Match is a 0–100 heuristic from Claude's rubric-based analysis, for ranking only, not a prediction of hiring success. "—" means not analysed yet.</p>
 {% if total > page_size %}
 <nav class="mt-3" aria-label="Pages">
   <ul class="pagination pagination-sm">
-    {% if page > 1 %}<li class="page-item"><a class="page-link" href="{{ url_for('jobs.index', page=page-1, priority=priority, inactive='1' if show_inactive else None) }}">Previous</a></li>{% endif %}
+    {% if page > 1 %}<li class="page-item"><a class="page-link" href="{{ qs(page=page-1) }}">Previous</a></li>{% endif %}
     <li class="page-item disabled"><span class="page-link">Page {{ page }} of {{ ((total - 1) // page_size) + 1 }}</span></li>
-    {% if page * page_size < total %}<li class="page-item"><a class="page-link" href="{{ url_for('jobs.index', page=page+1, priority=priority, inactive='1' if show_inactive else None) }}">Next</a></li>{% endif %}
+    {% if page * page_size < total %}<li class="page-item"><a class="page-link" href="{{ qs(page=page+1) }}">Next</a></li>{% endif %}
   </ul>
 </nav>
 {% endif %}

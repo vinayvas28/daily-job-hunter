@@ -11,9 +11,10 @@ reading ``os.environ`` directly, which keeps configuration testable.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping
+from typing import Literal, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -63,11 +64,107 @@ class DiscoverySection(BaseModel):
     role_aliases: dict[str, list[str]] = Field(default_factory=dict)
 
 
+class PricingSection(BaseModel):
+    """USD per million tokens, used only to *estimate* spend for logs/dashboard.
+    The Anthropic Console is the source of truth for what you are billed."""
+
+    model_config = ConfigDict(extra="forbid")
+    input_per_mtok: float = Field(default=0.10, ge=0)
+    output_per_mtok: float = Field(default=0.50, ge=0)
+    cache_read_multiplier: float = Field(default=0.1, ge=0)
+    cache_write_multiplier: float = Field(default=1.25, ge=0)
+
+
+class AnthropicProviderSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model: str = Field(default="claude-haiku-5-5", min_length=1)
+    effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    max_tokens: int = Field(default=16000, ge=1024, le=64000)
+    request_timeout_seconds: float = Field(default=120, gt=0, le=600)
+    pricing: PricingSection = PricingSection()
+
+
+class OllamaProviderSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_url: str = "http://127.0.0.1:11434"
+    model: str = Field(default="qwen2.5:3b", min_length=1)
+    num_ctx: int = Field(default=12288, ge=2048, le=131072)
+    temperature: float = Field(default=0.0, ge=0, le=2)
+    seed: int | None = 42
+    think: bool | None = None  # only for models with a thinking mode (e.g. qwen3); None = don't send
+    keep_alive: str = "10m"
+    request_timeout_seconds: float = Field(default=900, gt=0, le=3600)
+
+    @field_validator("base_url")
+    @classmethod
+    def _http_url(cls, value: str) -> str:
+        if not re.match(r"^https?://[^/\s]+/?$", value):
+            raise ValueError("base_url must look like http://127.0.0.1:11434")
+        return value.rstrip("/")
+
+
+SCORE_COMPONENTS = ("required_skills", "preferred_skills", "experience", "education", "location", "role_alignment")
+STATUSES_WITH_CREDIT = ("MATCHED", "PARTIAL", "MISSING")
+
+
+class ScoringSection(BaseModel):
+    """Python-side scoring. The language model never changes these results."""
+
+    model_config = ConfigDict(extra="forbid")
+    weights: dict[str, float] = Field(default_factory=lambda: {
+        "required_skills": 35, "preferred_skills": 10, "experience": 20,
+        "education": 10, "location": 10, "role_alignment": 15,
+    })
+    status_credit: dict[str, float] = Field(default_factory=lambda: {"MATCHED": 1.0, "PARTIAL": 0.5, "MISSING": 0.0})
+    mentioned_skill_weight: float = Field(default=0.5, ge=0, le=1)  # skills seen only in duties/untitled text
+    experience_partial_gap_years: float = Field(default=1.0, ge=0, le=10)
+    related_degree_fields: list[str] = Field(default_factory=lambda: [
+        "computer science", "computer engineering", "information technology", "it", "engineering",
+        "technical", "related", "stem", "data science", "artificial intelligence", "analytics",
+        "information systems", "computer applications",
+    ])
+
+    @field_validator("weights")
+    @classmethod
+    def _valid_weights(cls, value: dict[str, float]) -> dict[str, float]:
+        unknown = set(value) - set(SCORE_COMPONENTS)
+        missing = set(SCORE_COMPONENTS) - set(value)
+        if unknown or missing:
+            raise ValueError(f"weights must have exactly {list(SCORE_COMPONENTS)}; "
+                             f"unknown {sorted(unknown)}, missing {sorted(missing)}")
+        if any(w < 0 for w in value.values()) or sum(value.values()) <= 0:
+            raise ValueError("weights must be >= 0 and not all zero")
+        return value
+
+    @field_validator("status_credit")
+    @classmethod
+    def _valid_credit(cls, value: dict[str, float]) -> dict[str, float]:
+        if set(value) != set(STATUSES_WITH_CREDIT):
+            raise ValueError(f"status_credit must have exactly {list(STATUSES_WITH_CREDIT)}")
+        if not all(0 <= v <= 1 for v in value.values()):
+            raise ValueError("status_credit values must be between 0 and 1")
+        if not value["MATCHED"] >= value["PARTIAL"] >= value["MISSING"]:
+            raise ValueError("status_credit must satisfy MATCHED >= PARTIAL >= MISSING")
+        return value
+
+
+class AnalysisSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: Literal["ollama", "anthropic"] = "ollama"
+    use_llm: bool = True  # False = Python-only analysis (fast; no summary/similarities)
+    skills_file: str = "config/skills.yaml"
+    max_jobs_per_run: int = Field(default=25, ge=1, le=500)  # caps model calls per run
+    scoring: ScoringSection = ScoringSection()
+    ollama: OllamaProviderSection = OllamaProviderSection()
+    anthropic: AnthropicProviderSection = AnthropicProviderSection()
+
+
 class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     app: AppSection = AppSection()
     shortlist: ShortlistSection = ShortlistSection()
     discovery: DiscoverySection = DiscoverySection()
+    analysis: AnalysisSection = AnalysisSection()
 
 
 def load_app_config(path: Path) -> AppConfig:
@@ -96,6 +193,8 @@ class Settings:
     dashboard_host: str
     dashboard_port: int
     app_config: AppConfig = field(default_factory=AppConfig)
+    # repr=False keeps the key out of tracebacks and debug prints of Settings.
+    anthropic_api_key: str | None = field(default=None, repr=False)
     project_root: Path = PROJECT_ROOT
 
     @property
@@ -186,4 +285,5 @@ def load_settings(
         dashboard_port=port,
         app_config=load_app_config(config_path or project_root / "config.yaml"),
         project_root=project_root,
+        anthropic_api_key=get("ANTHROPIC_API_KEY") or None,
     )

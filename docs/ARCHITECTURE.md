@@ -89,6 +89,50 @@ clear signals (senior titles, other-country locations, stated experience > 3 yea
 **Why not mark closed on failure?** A board that fails to load says nothing
 about its jobs; deactivation only runs after a successful fetch.
 
+## Job analysis (Phase 3): hybrid
+
+The first version asked the local model (qwen2.5:3b) to score jobs. On the
+first real job it invented a degree and an experience requirement the posting
+didn't have, claimed resume skills were missing, and scored a strong match
+40 instead of ~64. The analysis was therefore split by what each side is
+reliable at:
+
+```
+posting ─► split into sections ─► requirements (skills / years / degree), each quoting the posting
+resume  ─► same skills taxonomy ─► candidate facts, each quoting the resume line
+           │
+           ▼  Python: MATCHED / PARTIAL / MISSING / NOT_SPECIFIED + evidence + source + confidence
+           ▼  Python: score with configurable weights; unstated criteria excluded (coverage reported)
+           ▼  stored: job_analyses (+ score_breakdown) and analysis_evidence (one row per check)
+
+Qwen (optional, after scoring): summary, responsibilities, resume<->job links
+           ▼  grounding check: links/duties not traceable to resume/posting are dropped (and reported)
+```
+
+| File | Responsibility |
+|---|---|
+| `config/skills.yaml` | Skills taxonomy: names, groups (for PARTIAL), aliases. Used on both sides |
+| `skills.py` | Whole-word, case-aware skill finder with exact offsets |
+| `requirements.py` | Section detection (requirements / preferred / duties / ignored), skill, years and degree extraction |
+| `facts.py` | Candidate facts from the resume (category labels excluded) and profile |
+| `scoring.py` | Statuses, evidence items, weighted score, coverage, explanations. `SCORING_VERSION` |
+| `schema.py` | The language model's output: summary / responsibilities / similarities only, no score fields |
+| `grounding.py` | Drops model claims not traceable to the source text |
+| `ollama_client.py` / `claude_client.py` | Providers for the descriptive part |
+| `service.py` | Python analysis → optional model text → store analysis + evidence |
+
+**Guarantees** (each has tests, several reproduced from real postings):
+- A requirement exists only if the posting literally contains it; its evidence is a verbatim excerpt.
+- Unstated experience/degree is NOT_SPECIFIED and excluded from the score, never MISSING.
+- Company blurbs, benefits and legal sections are never read as requirements.
+- The model has no score fields, runs after scoring, and its text is grounding-checked;
+  a hostile model answer leaves score and evidence byte-identical (tested).
+- If the model is down or times out, the verified score is still stored; the text is retried.
+
+**Staleness:** each analysis stores a hash of the minimised resume, candidate
+facts, scoring config, skills file, prompt and `SCORING_VERSION`, plus the
+model id. Changing any of them makes `analyse-jobs` redo the job.
+
 ## Data model (Phase 1)
 
 ```

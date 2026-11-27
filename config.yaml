@@ -44,3 +44,55 @@ discovery:
     Junior Cybersecurity Analyst: [Security Analyst, Information Security Analyst, SOC Analyst]
     IT Risk Analyst: [Technology Risk Analyst, Third Party Risk Analyst]
     GRC Analyst: [Governance Risk Compliance Analyst, Compliance Analyst, Security Compliance Analyst]
+
+analysis:
+  # ollama    = free local model on this machine (chosen 2026-11-27)
+  # anthropic = Claude API (paid, needs ANTHROPIC_API_KEY in .env)
+  provider: ollama
+  # Hybrid analysis: Python decides every fact and the score; the language model
+  # only writes the summary, responsibilities and resume<->job links (never the score).
+  use_llm: true                # false = Python-only (instant; no summary/similarities)
+  skills_file: config/skills.yaml
+  max_jobs_per_run: 25         # caps model calls per run (cost guard for Claude, time guard locally)
+
+  scoring:
+    # Relative weights (normalised to 100). A component the posting doesn't
+    # specify (e.g. no degree mentioned) is left out and the others are
+    # rescaled; "coverage" reports how much of the weight was actually evaluated.
+    weights:
+      required_skills: 35      # skills in requirement sections (+ duties, at reduced weight)
+      preferred_skills: 10     # "nice to have" / "preferred" skills
+      experience: 20           # stated years vs your total experience
+      education: 10            # stated degree vs your degree
+      location: 10             # job location vs your preferred locations / remote
+      role_alignment: 15       # job title vs your primary/secondary target roles
+    status_credit: {MATCHED: 1.0, PARTIAL: 0.5, MISSING: 0.0}
+    mentioned_skill_weight: 0.5        # skills seen only in duties/untitled text count half
+    experience_partial_gap_years: 1.0  # up to this many years short = PARTIAL, more = MISSING
+    # Degree fields treated as equivalent to your B.Tech in AI & Analytics
+    related_degree_fields: [computer science, computer engineering, information technology, it,
+                            engineering, technical, related, stem, data science,
+                            artificial intelligence, analytics, information systems, computer applications]
+
+  ollama:
+    base_url: http://127.0.0.1:11434   # keep it local: the resume text is sent here
+    # Sized for this laptop (7.4 GB RAM, no GPU). qwen2.5:3b + 12K context uses ~2.4 GB.
+    # Larger/better models need more RAM; with 16 GB+ try qwen2.5:7b (then re-run with --force).
+    model: qwen2.5:3b
+    num_ctx: 12288             # must hold system prompt + resume + job + answer (~8K tokens); Ollama
+                               # silently drops the start of longer prompts, so don't lower this
+    temperature: 0             # deterministic scoring: same inputs -> same score
+    seed: 42
+    keep_alive: 10m            # keep the model loaded between jobs (reuses the cached prompt prefix)
+    request_timeout_seconds: 900   # CPU-only: one job can take a few minutes
+
+  anthropic:
+    model: claude-haiku-5-5
+    effort: medium
+    max_tokens: 16000
+    request_timeout_seconds: 120
+    pricing:                   # estimates only; the Anthropic Console is the source of truth
+      input_per_mtok: 0.10
+      output_per_mtok: 0.50
+      cache_read_multiplier: 0.1
+      cache_write_multiplier: 1.25

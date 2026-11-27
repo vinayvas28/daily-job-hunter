@@ -36,9 +36,73 @@
         </dl>
       </div>
     </div>
-    <p class="small text-body-secondary mt-2">AI suitability analysis arrives in Phase 3.</p>
   </div>
   <div class="col-lg-8">
+    {% if analysis %}
+    {% set badge = {'MATCHED': 'text-bg-success', 'PARTIAL': 'text-bg-warning', 'MISSING': 'text-bg-danger', 'NOT_SPECIFIED': 'text-bg-light border'} %}
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <div>
+            <h2 class="h6 mb-0">Match score <span class="badge text-bg-dark ms-1">verified by Python</span></h2>
+            <div class="small text-body-secondary">Coverage {{ '%.0f'|format((analysis.coverage or 0) * 100) }}%: the share of scoring criteria this posting actually states. Unstated criteria are not scored.</div>
+          </div>
+          <span class="badge fs-6 {{ 'text-bg-success' if analysis.overall_score >= 70 else ('text-bg-warning' if analysis.overall_score >= 50 else 'text-bg-secondary') }}">{{ analysis.overall_score }}/100</span>
+        </div>
+        <p class="small mb-3">{{ analysis.score_explanation }}</p>
+        <table class="table table-sm small mb-3">
+          <thead><tr><th>Component</th><th class="text-end">Weight</th><th class="text-end">Points</th><th>Matched / partial / missing</th></tr></thead>
+          {% for name, comp in analysis.score_breakdown.get('components', {}).items() %}
+          <tr class="{{ 'text-body-secondary' if not comp.included }}">
+            <td>{{ labels[name] }}</td>
+            <td class="text-end">{{ '%g'|format(comp.weight) }}</td>
+            <td class="text-end">{% if comp.included %}<strong>{{ '%.1f'|format(comp.points) }}</strong>{% else %}not scored{% endif %}</td>
+            <td>{{ comp.counts.MATCHED }} / {{ comp.counts.PARTIAL }} / {{ comp.counts.MISSING }}{% if comp.counts.NOT_SPECIFIED %} <span class="text-body-secondary">(not specified)</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </table>
+
+        <h3 class="h6">Evidence</h3>
+        <div class="table-responsive">
+          <table class="table table-sm small align-middle">
+            <thead><tr><th>Status</th><th>Requirement</th><th>From the posting</th><th>From your resume/profile</th><th class="text-end" title="Extraction confidence">Conf.</th></tr></thead>
+            {% for e in evidence %}
+            <tr>
+              <td><span class="badge {{ badge.get(e.status, 'text-bg-secondary') }}">{{ e.status.replace('_', ' ') }}</span></td>
+              <td>{{ e.requirement }}<div class="text-body-secondary">{{ e.importance }}</div></td>
+              <td>{{ e.job_evidence|truncate(160) }}<div class="text-body-secondary">{{ e.job_source }}</div></td>
+              <td>{{ e.candidate_evidence|truncate(160) or '—' }}<div class="text-body-secondary">{{ e.candidate_source }}{% if e.notes %} · {{ e.notes }}{% endif %}</div></td>
+              <td class="text-end">{{ '%.1f'|format(e.confidence) }}</td>
+            </tr>
+            {% endfor %}
+          </table>
+        </div>
+        {% if analysis.warnings %}<div class="alert alert-warning small mb-0">{{ analysis.warnings|join('; ') }}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="card mb-3 border-info-subtle">
+      <div class="card-body">
+        <h2 class="h6">About this role <span class="badge text-bg-info-subtle text-info-emphasis ms-1">written by {{ analysis.model }}</span></h2>
+        <p class="small text-body-secondary">Descriptive text from the language model. It does not affect the score. Links it couldn't trace to your resume and the posting were removed.</p>
+        {% if analysis.llm_status == 'OK' %}
+          <p class="small">{{ analysis.summary }}</p>
+          {% if analysis.responsibilities %}<div class="small fw-semibold">Main responsibilities</div>
+          <ul class="small">{% for r in analysis.responsibilities %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+          {% if analysis.contextual_similarities %}<div class="small fw-semibold">How your experience relates</div>
+          <ul class="small">{% for s in analysis.contextual_similarities %}
+            <li><strong>{{ s.job_aspect }}</strong>: "{{ s.candidate_experience }}". {{ s.explanation }}</li>{% endfor %}</ul>{% endif %}
+        {% elif analysis.llm_status == 'SKIPPED' %}
+          <p class="small mb-0">Python-only analysis (language model turned off).</p>
+        {% else %}
+          <p class="small mb-0">Text not available ({{ analysis.llm_status }}){% if analysis.llm_error %}: {{ analysis.llm_error }}{% endif %}</p>
+        {% endif %}
+        <div class="small text-body-secondary mt-2">{{ analysis.scoring_version }} · {{ analysis.created_at|localtime }}. A heuristic for ranking, not a prediction of hiring success.</div>
+      </div>
+    </div>
+    {% else %}
+    <div class="alert alert-light border small">Not analysed yet. Run <code>.venv\Scripts\python -m app.cli analyse-jobs</code>.</div>
+    {% endif %}
     <div class="card">
       <div class="card-body">
         <h2 class="h6">Description</h2>

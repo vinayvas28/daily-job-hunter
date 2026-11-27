@@ -230,6 +230,213 @@ def list_jobs(obj: Context, limit: int, include_inactive: bool) -> None:
             click.echo(f"{job.public_id}  {posted}  {exp:>6}  {job.company[:16]:16}  {job.title[:60]:60}  {job.location[:40]}")
 
 
+def _parse_job_ids(values: tuple[str, ...]) -> list[int]:
+    from app.models import Job
+
+    ids = []
+    for value in values:
+        job_id = Job.parse_public_id(value)
+        if job_id is None:
+            raise click.ClickException(f"{value!r} is not a job ID like JOB-007")
+        ids.append(job_id)
+    return ids
+
+
+def _load_candidate_or_fail(obj: Context):
+    from app.services.ai_analysis import ResumeError, SkillsConfigError, load_candidate
+
+    try:
+        return load_candidate(obj.session_factory, obj.settings.project_root, obj.settings.app_config.analysis)
+    except (ValueError, ResumeError, SkillsConfigError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+@cli.command("analyse-jobs")
+@click.option("--job", "jobs", multiple=True, help="Analyse these jobs (e.g. JOB-007), even if already analysed.")
+@click.option("--limit", type=click.IntRange(1, 500), help="At most this many model calls (capped by analysis.max_jobs_per_run).")
+@click.option("--force", is_flag=True, help="Re-analyse all active jobs, not only new/stale ones.")
+@click.option("--no-llm", is_flag=True, help="Python-only: verified score and evidence, no summary/similarities (instant).")
+@click.option("--dry-run", is_flag=True, help="Show what would be analysed; no model calls, nothing stored.")
+@click.pass_obj
+def analyse_jobs(obj: Context, jobs: tuple[str, ...], limit: int | None, force: bool, no_llm: bool, dry_run: bool) -> None:
+    """Score jobs against your resume: Python verifies and scores; the language model only describes."""
+    from app.services.ai_analysis import AnalysisService, ConfigurationError, configured_model_id, make_analyzer
+
+    cfg = obj.settings.app_config.analysis
+    if no_llm:
+        cfg = cfg.model_copy(update={"use_llm": False})
+    candidate = _load_candidate_or_fail(obj)
+    job_ids = _parse_job_ids(jobs) or None
+    local = cfg.provider == "ollama"
+
+    if dry_run:
+        service = AnalysisService(obj.session_factory, analyzer=None, cfg=cfg,
+                                  model_id=configured_model_id(cfg) if cfg.use_llm else None)
+        with session_scope(obj.session_factory) as session:
+            selected = service.select_jobs(session, candidate, job_ids, force)
+            click.echo(f"Scoring: Python ({len(candidate.facts.skills)} resume skills recognised); "
+                       f"text: {service.model_id}")
+            click.echo(f"Would analyse {len(selected)} job(s)")
+            for j in selected:
+                click.echo(f"  {j.public_id}  {j.company[:18]:18}  {j.title[:60]}")
+        if selected and cfg.use_llm and local:
+            click.echo("Local model: no cost. On this laptop's CPU expect a few minutes per job for the text part.")
+        return
+
+    analyzer = None
+    if cfg.use_llm:
+        try:
+            analyzer = make_analyzer(cfg, obj.settings.anthropic_api_key)
+        except ConfigurationError as exc:
+            raise click.ClickException(str(exc)) from exc
+
+    service = AnalysisService(obj.session_factory, analyzer, cfg)
+    click.echo(f"Analysing with Python scoring + {service.model_id}"
+               + (" (local; the text part can take a few minutes per job)" if analyzer and local else ""))
+    with record_execution(obj.session_factory, "analyse_jobs") as run:
+        report = service.run(candidate, job_ids, limit, force)
+        run.details = report.summary()
+        run.message = (f"{report.analysed} analysed ({report.failed} failed); language model: "
+                       f"{report.llm_ok} ok, {report.llm_pending} pending, {report.llm_failed} failed"
+                       + ("" if local or not analyzer else f"; est. ${report.estimated_cost_usd:.4f}"))
+
+    for r in report.results:
+        line = f"  {r['job']}  {r['status']:6}"
+        if r.get("score") is not None:
+            line += f"  {r['score']:>3}/100  coverage {r['coverage']:.0%}"
+        if r.get("llm"):
+            line += f"  text: {r['llm']}"
+        if r.get("seconds"):
+            line += f" ({r['seconds']:.0f}s)"
+        if r.get("error"):
+            line += f"  {r['error'][:90]}"
+        ok_line = r["status"] == "OK" and r.get("llm") in (None, "OK", "SKIPPED")
+        click.secho(line, fg=None if ok_line else "yellow")
+    click.echo(f"\nAnalysed {report.analysed} job(s), {report.failed} failed. Language model: {report.llm_ok} ok, "
+               f"{report.llm_pending} pending (retried next run), {report.llm_failed} failed, {report.llm_refused} refused"
+               + (f"; {report.skipped_over_limit} left for the next run (cap {cfg.max_jobs_per_run})"
+                  if report.skipped_over_limit else ""))
+    if analyzer and not local:
+        click.echo(f"Estimated cost: ${report.estimated_cost_usd:.4f} (check the Anthropic Console for billed amounts)")
+    if report.failed and not report.analysed:
+        raise click.ClickException("No job could be analysed; see messages above and logs/app.log")
+
+
+@cli.command("show-analysis")
+@click.argument("job")
+@click.option("--all-evidence", is_flag=True, help="Also list NOT_SPECIFIED and 'mentioned' items.")
+@click.pass_obj
+def show_analysis(obj: Context, job: str, all_evidence: bool) -> None:
+    """Explain one job's score: breakdown, every verified requirement, and the model's text."""
+    from app.models import Job
+    from app.services.ai_analysis import current_analysis
+    from app.services.ai_analysis.scoring import LABELS
+
+    [job_id] = _parse_job_ids((job,))
+    with session_scope(obj.session_factory) as session:
+        j = session.get(Job, job_id)
+        if j is None:
+            raise click.ClickException(f"{job} not found")
+        a = current_analysis(session, job_id)
+        if a is None:
+            raise click.ClickException(f"{job} has no analysis yet. Run: python -m app.cli analyse-jobs --job {job}")
+        click.echo(f"{j.public_id}  {j.title} - {j.company}")
+        click.echo(f"Score: {a.overall_score}/100 (Python-verified; coverage {a.coverage:.0%}; {a.scoring_version})")
+        click.echo("Breakdown:")
+        for name, comp in a.score_breakdown.get("components", {}).items():
+            state = f"{comp['points']:5.1f} pts  credit {comp['credit']:.0%}" if comp["included"] else "  not scored (not specified)"
+            c = comp["counts"]
+            click.echo(f"  {LABELS[name]:17} weight {comp['weight']:>4g}  {state}   "
+                       f"[{c['MATCHED']} matched, {c['PARTIAL']} partial, {c['MISSING']} missing]")
+        click.echo("\nEvidence (status | requirement | importance | confidence | job evidence -> candidate evidence):")
+        for e in a.evidence:
+            if not all_evidence and (e.status == "NOT_SPECIFIED" or e.importance == "mentioned"):
+                continue
+            click.echo(f"  {e.status:13} {e.requirement[:32]:32} {e.importance:9} {e.confidence:.1f}  "
+                       f"{e.job_evidence[:70]!r} [{e.job_source}]")
+            if e.candidate_evidence or e.notes:
+                click.echo(f"  {'':13} -> {e.candidate_evidence[:80]!r} [{e.candidate_source}] {e.notes}")
+        click.echo(f"\nWhy: {a.score_explanation}")
+        click.echo(f"\nLanguage model ({a.model}, status {a.llm_status}) - descriptive only, does not affect the score:")
+        if a.llm_status == "OK":
+            click.echo(f"  Summary: {a.summary}")
+            for sim in a.contextual_similarities:
+                click.echo(f"  Link: {sim['job_aspect']} <- {sim['candidate_experience']}")
+        elif a.llm_error:
+            click.echo(f"  {a.llm_error}")
+        if a.warnings:
+            click.secho("Warnings: " + "; ".join(a.warnings), fg="yellow")
+
+
+@cli.command("check-consistency")
+@click.option("--job", "job", required=True, help="Job to analyse repeatedly, e.g. JOB-007.")
+@click.option("--runs", type=click.IntRange(2, 10), default=3, show_default=True)
+@click.option("--sampled", is_flag=True,
+              help="Local model only: sample at temperature 0.7 with a new seed per run, to stress-test the text part.")
+@click.pass_obj
+def check_consistency(obj: Context, job: str, runs: int, sampled: bool) -> None:
+    """Analyse one job several times (not stored): the score must be identical; shows how the text varies."""
+    from app.models import Job
+    from app.services.ai_analysis import AnalysisError, ConfigurationError, make_analyzer
+    from app.services.ai_analysis.grounding import ground
+    from app.services.ai_analysis.prompts import SYSTEM_PROMPT, PromptParts, build_job_block
+    from app.services.ai_analysis.requirements import extract_requirements
+    from app.services.ai_analysis.scoring import JobFacts, compute_score, evaluate
+
+    cfg = obj.settings.app_config.analysis
+    candidate = _load_candidate_or_fail(obj)
+    [job_id] = _parse_job_ids((job,))
+    with session_scope(obj.session_factory) as session:
+        j = session.get(Job, job_id)
+        if j is None:
+            raise click.ClickException(f"{job} not found")
+        facts = JobFacts(j.title, j.description or "", j.location or "", j.location_category,
+                         j.preferred_location_rank, j.matched_role, j.role_priority)
+        prompt = PromptParts(SYSTEM_PROMPT, candidate.block, build_job_block(j))
+    if sampled and cfg.provider != "ollama":
+        raise click.ClickException("--sampled applies to the local Ollama provider only")
+
+    def analyzer_for(run_index: int):
+        run_cfg = cfg
+        if sampled:
+            run_cfg = cfg.model_copy(update={"ollama": cfg.ollama.model_copy(
+                update={"temperature": 0.7, "seed": (cfg.ollama.seed or 0) + run_index})})
+        return make_analyzer(run_cfg, obj.settings.anthropic_api_key)
+
+    try:
+        analyzer_for(0)
+    except ConfigurationError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    with record_execution(obj.session_factory, "check_consistency") as run:
+        scores, kept, dropped, cost = [], [], [], 0.0
+        for i in range(runs):
+            items = evaluate(extract_requirements(facts.title, facts.description, candidate.matcher), facts,
+                             candidate.facts, candidate.matcher, cfg.scoring)
+            scores.append(compute_score(items, cfg.scoring).overall)
+            if cfg.use_llm:
+                analyzer = analyzer_for(i)
+                click.echo(f"run {i + 1}/{runs}: language model...")
+                try:
+                    resp = analyzer.analyse(prompt)
+                except AnalysisError as exc:
+                    raise click.ClickException(f"run {i + 1} failed: {exc}") from exc
+                cost += analyzer.estimate_cost(resp.usage)
+                checked = ground(resp.output, f"{facts.title}\n{facts.description}", candidate.resume_text)
+                kept.append(len(checked.similarities))
+                dropped.append(len(checked.warnings))
+        run.details = {"job": job, "scores": scores, "similarities_kept": kept, "items_dropped": dropped,
+                       "sampled": sampled, "cost_usd": round(cost, 6)}
+        run.message = f"{job}: scores {scores}; similarities kept {kept}"
+
+    click.echo(f"{job}: Python scores {scores} -> {'identical (deterministic)' if len(set(scores)) == 1 else 'DIFFERENT: bug!'}")
+    if kept:
+        click.echo(f"Language model: grounded similarities kept per run {kept}; ungrounded items dropped {dropped}"
+                   + ("  [sampled]" if sampled else ""))
+    if cfg.provider != "ollama" and cost:
+        click.echo(f"Estimated cost: ${cost:.4f}")
+
+
 @cli.command("set-dashboard-password")
 @click.password_option("--password", prompt="New dashboard password", confirmation_prompt=True)
 @click.pass_obj
@@ -266,6 +473,23 @@ def check_config(obj: Context) -> None:
     click.echo(f"[{ok((s.project_root / '.env').exists())}] .env file")
     click.echo(f"[{ok(s.secret_key not in INSECURE_SECRET_KEYS and len(s.secret_key) >= 32)}] FLASK_SECRET_KEY")
     click.echo(f"[{ok(bool(s.dashboard_password_hash))}] DASHBOARD_PASSWORD_HASH")
+    analysis = s.app_config.analysis
+    if analysis.provider == "ollama":
+        from app.services.ai_analysis import AnalysisRetryable
+        from app.services.ai_analysis.ollama_client import OllamaAnalyzer
+
+        try:
+            installed = OllamaAnalyzer(analysis.ollama).installed_models()
+            running = True
+        except AnalysisRetryable:
+            installed, running = [], False
+        click.echo(f"[{ok(running)}] Ollama server at {analysis.ollama.base_url}"
+                   + ("" if running else "  -> start the Ollama app"))
+        has_model = analysis.ollama.model in installed or f"{analysis.ollama.model}:latest" in installed
+        click.echo(f"[{ok(has_model)}] Model {analysis.ollama.model}"
+                   + ("" if has_model or not running else f"  -> run: ollama pull {analysis.ollama.model}"))
+    else:
+        click.echo(f"[{ok(bool(s.anthropic_api_key))}] ANTHROPIC_API_KEY (provider is anthropic)")
     click.echo(f"[{ok(s.profile_path.exists())}] Profile file ({s.profile_path.relative_to(s.project_root) if s.profile_path.is_relative_to(s.project_root) else s.profile_path})")
     if s.profile_path.exists():
         try:

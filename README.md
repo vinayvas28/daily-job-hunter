@@ -70,6 +70,45 @@ To add a company: find its board token in its careers URL
 `jobs.ashbyhq.com/<token>`), add it to `config/companies.yaml`, then run
 `discover-jobs --company <token> --dry-run`.
 
+## Job analysis (hybrid: Python scores, local AI describes)
+
+**Python decides every fact and the score.** It finds each requirement in the
+posting (quoting it), checks it against your resume (quoting the line), marks it
+MATCHED / PARTIAL / MISSING / NOT_SPECIFIED and computes a weighted score.
+Criteria the posting doesn't state are never counted against you. See why any job
+got its score with `show-analysis JOB-007` or on the job's dashboard page.
+
+A **free local model (Qwen 2.5 3B via [Ollama](https://ollama.com))** then
+writes a short summary, the main responsibilities and links between your
+experience and the job. It cannot change the score, and any link it can't trace
+to your resume and the posting is discarded. Nothing leaves your machine.
+
+Tune scoring in `config.yaml` (`analysis.scoring`: weights, partial credit,
+degree equivalences) and the skills list in `config/skills.yaml`.
+
+One-time setup (in PowerShell):
+
+```powershell
+winget install --id Ollama.Ollama      # or download the installer from ollama.com
+ollama pull qwen2.5:3b                 # ~1.9 GB download; sized for 8 GB RAM, CPU only
+.venv\Scripts\python -m app.cli check-config   # should show Ollama + model as OK
+```
+
+Then:
+
+| Command | What it does |
+|---|---|
+| `.venv\Scripts\python -m app.cli analyse-jobs` | Score new jobs + local AI text |
+| `.venv\Scripts\python -m app.cli analyse-jobs --no-llm` | Verified scores only (seconds, no AI) |
+| `.venv\Scripts\python -m app.cli analyse-jobs --dry-run` | List what would be analysed |
+| `.venv\Scripts\python -m app.cli show-analysis JOB-007` | Score breakdown + every piece of evidence |
+| `.venv\Scripts\python -m app.cli check-consistency --job JOB-007 --sampled` | Score must be identical; shows text variation |
+
+Speed: Python scoring takes seconds for all jobs. The local model's text part
+is slow on this laptop (minutes per job, worse when RAM is short: close other
+apps). If it times out or Ollama isn't running, the job keeps its verified
+score and the text is retried on the next run.
+
 ## Where things live
 
 | Path | Contents | In Git? |

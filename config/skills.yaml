@@ -1,0 +1,96 @@
+# Skills taxonomy used by the Python matcher (hybrid analysis, Phase 3).
+#
+# The SAME list is applied to job postings and to your resume, so both sides
+# are compared consistently. A requirement only exists if one of these aliases
+# literally appears in the posting, so the matcher cannot invent requirements.
+#
+#   name:    canonical skill name shown in reports
+#   group:   related skills; if a job needs X and you have another skill in the
+#            same group, X is PARTIAL (half credit) instead of MISSING
+#   aliases: phrases to look for (case-insensitive, whole words)
+#   case_sensitive: true  -> aliases must match exactly (e.g. "Excel" vs "excel at")
+#
+# Add skills freely. After editing, re-run: python -m app.cli analyse-jobs --force
+
+skills:
+  # ---- Programming / web
+  - {name: Python, group: programming, aliases: [python]}
+  - {name: JavaScript, group: programming, aliases: [javascript]}   # not "js": it matches inside "Node.js"
+  - {name: TypeScript, group: programming, aliases: [typescript]}
+  - {name: Java, group: programming, aliases: [java]}
+  - {name: C#, group: programming, aliases: ["c#", .net]}
+  - {name: Shell scripting, group: programming, aliases: [bash, shell scripting, shell scripts, powershell]}
+  - {name: SQL, group: database, aliases: [sql, t-sql, pl/sql]}
+  - {name: SQL Server, group: database, aliases: [sql server, mssql]}
+  - {name: PostgreSQL, group: database, aliases: [postgresql, postgres]}
+  - {name: MySQL, group: database, aliases: [mysql]}
+  - {name: MongoDB, group: database, aliases: [mongodb]}
+  - {name: Node.js, group: web, aliases: [node.js, nodejs]}
+  # Common English words ("react to issues", "express interest"): match the capitalised name only.
+  - {name: Express, group: web, aliases: [Express, Express.js, ExpressJS], case_sensitive: true}
+  - {name: React, group: web, aliases: [React, React.js, ReactJS], case_sensitive: true}
+  - {name: HTML/CSS, group: web, aliases: [html, css]}
+  - {name: REST APIs, group: integration, aliases: [rest api, rest apis, restful, apis, api integration, api integrations, web services]}
+  - {name: JSON, group: integration, aliases: [json]}
+  - {name: Webhooks, group: integration, aliases: [webhook, webhooks]}
+  - {name: Microsoft Graph API, group: integration, aliases: [microsoft graph, graph api]}
+
+  # ---- Cloud / DevOps
+  - {name: Azure, group: cloud, aliases: [azure, microsoft azure]}
+  - {name: AWS, group: cloud, aliases: [aws, amazon web services]}
+  - {name: GCP, group: cloud, aliases: [gcp, google cloud]}
+  - {name: Docker, group: devops, aliases: [docker, containers, containerised, containerized]}
+  - {name: Kubernetes, group: devops, aliases: [kubernetes, k8s]}
+  - {name: CI/CD, group: devops, aliases: [ci/cd, continuous integration, continuous delivery, continuous deployment]}
+  - {name: DevOps / DevSecOps, group: devops, aliases: [devsecops, devops]}
+  - {name: Version control (Git), group: devops, aliases: [git, version control, source code management]}
+  - {name: Linux, group: os, aliases: [linux, unix]}
+  - {name: Windows administration, group: os, aliases: [windows server, active directory]}
+  - {name: Networking, group: networking, aliases: [networking, tcp/ip, dns, dhcp, vpn, http/https]}
+
+  # ---- Automation / enterprise
+  - {name: UiPath, group: automation, aliases: [uipath]}
+  - {name: Power Automate, group: automation, aliases: [power automate]}
+  - {name: Power Apps, group: automation, aliases: [power apps, powerapps]}
+  - {name: Power Platform, group: automation, aliases: [power platform]}
+  - {name: RPA, group: automation, aliases: [rpa, robotic process automation]}
+  - {name: SAP, group: erp, aliases: [sap]}
+  - {name: Oracle ERP, group: erp, aliases: [oracle erp, oracle fusion, oracle e-business, oracle ebs]}
+  - {name: ERP systems, group: erp, aliases: [erp]}
+  - {name: Salesforce, group: crm, aliases: [salesforce]}
+  - {name: Excel, group: office, aliases: [Excel, MS Excel, Microsoft Excel], case_sensitive: true}
+
+  # ---- Support / ITSM practices
+  - {name: ServiceNow, group: itsm, aliases: [servicenow]}
+  - {name: Jira, group: itsm, aliases: [jira]}
+  - {name: Zendesk, group: itsm, aliases: [zendesk, freshdesk]}
+  - {name: Ticketing systems, group: itsm, aliases: [ticketing system, ticketing systems, ticketing tool, ticketing tools]}
+  - {name: Incident management, group: itsm, aliases: [incident management, incident response, incident handling]}
+  - {name: ITIL, group: itsm, aliases: [itil]}
+  - {name: Troubleshooting, group: support, aliases: [troubleshooting, troubleshoot, debugging, debug]}
+  - {name: Log analysis, group: support, aliases: [log analysis, analyse logs, analyze logs, analysing logs, analyzing logs, logs]}
+  - {name: Root cause analysis, group: support, aliases: [root cause, root-cause, rca]}
+  - {name: Production monitoring, group: support, aliases: [production monitoring, monitoring tools, observability]}
+  - {name: Technical documentation, group: communication, aliases: [documentation, knowledge base, pdds]}
+  - {name: User training and onboarding, group: communication, aliases: [onboarding, user training, enablement]}
+
+  # ---- Analysis / delivery (business analysis and data/BI tools are different skill areas)
+  - {name: Requirements gathering, group: business_analysis, aliases: [requirements gathering, requirement gathering, gather requirements, gathering requirements, business requirements]}
+  - {name: Data analysis, group: data_analysis, aliases: [data analysis, data analytics]}
+  - {name: Power BI, group: data_analysis, aliases: [power bi]}
+  - {name: Tableau, group: data_analysis, aliases: [tableau]}
+  - {name: Agile, group: delivery, aliases: [agile, scrum, kanban]}
+  - {name: UAT, group: delivery, aliases: [uat, user acceptance testing]}
+
+  # ---- Security / risk
+  - {name: Information security, group: security, aliases: [information security, cybersecurity, cyber security, infosec]}
+  - {name: SIEM, group: security, aliases: [siem, splunk, sentinel]}
+  - {name: Vulnerability management, group: security, aliases: [vulnerability management, vulnerability assessment]}
+  - {name: Identity and access management, group: security, aliases: [iam, identity and access management, sso, okta]}
+  - {name: Risk assessment, group: risk, aliases: [risk assessment, risk assessments, risk management, third party risk, third-party risk, vendor risk]}
+  - {name: Compliance frameworks, group: risk, aliases: [iso 27001, soc 2, soc2, nist, gdpr, pci dss, sox]}
+  - {name: Audit, group: risk, aliases: [audit, audits, auditing]}
+
+  # ---- AI
+  - {name: Generative AI / LLMs, group: ai, aliases: [generative ai, genai, llm, llms, large language models, azure openai, openai, claude]}
+  - {name: Machine learning, group: ai, aliases: [machine learning, ml models]}
