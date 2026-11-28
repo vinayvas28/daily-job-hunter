@@ -7,40 +7,57 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
-<body class="bg-body-tertiary">
-  {% if session.get('user') %}
-  <nav class="navbar navbar-expand-md navbar-dark bg-dark mb-4">
-    <div class="container">
-      <a class="navbar-brand fw-semibold" href="{{ url_for('dashboard.index') }}">{{ app_name }}</a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
+<body>
+{% from "_ui.html" import icon, flashes with context %}
+
+{% block page %}
+{% if session.get('user') %}
+<div class="app-shell">
+  <nav class="sidebar navbar navbar-expand-lg" aria-label="Main">
+    <div class="d-flex w-100 justify-content-between align-items-center d-lg-block">
+      <a class="brand" href="{{ url_for('dashboard.index') }}"><span class="brand-mark" aria-hidden="true">DJ</span>{{ app_name }}</a>
+      <button class="navbar-toggler d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
         <span class="navbar-toggler-icon"></span>
       </button>
-      <div class="collapse navbar-collapse" id="nav">
-        <ul class="navbar-nav me-auto">
-          <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'dashboard.index' }}" href="{{ url_for('dashboard.index') }}">Overview</a></li>
-          <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'dashboard.profile' }}" href="{{ url_for('dashboard.profile') }}">Profile</a></li>
-          <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint and request.endpoint.startswith('jobs.') }}" href="{{ url_for('jobs.index') }}">Jobs</a></li>
-          <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint and request.endpoint.startswith('applications.') }}" href="{{ url_for('applications.index') }}">Applications</a></li>
-          <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint in ('dashboard.logs', 'dashboard.log_detail') }}" href="{{ url_for('dashboard.logs') }}">Logs</a></li>
-          <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'dashboard.settings_page' }}" href="{{ url_for('dashboard.settings_page') }}">Configuration</a></li>
-        </ul>
-        <form method="post" action="{{ url_for('auth.logout') }}" class="d-flex">
+    </div>
+    <div class="collapse navbar-collapse" id="nav">
+      {% set ep = request.endpoint or '' %}
+      <ul class="navbar-nav w-100">
+        {% for target, label, name, active in [
+            ('dashboard.index', 'Overview', 'overview', ep == 'dashboard.index'),
+            ('jobs.index', 'Jobs', 'jobs', ep.startswith('jobs.')),
+            ('applications.index', 'Applications', 'applications', ep.startswith('applications.')),
+            ('dashboard.profile', 'Profile', 'profile', ep in ('dashboard.profile', 'dashboard.preferences')),
+            ('dashboard.logs', 'Logs', 'logs', ep in ('dashboard.logs', 'dashboard.log_detail') or ep.startswith('control.')),
+            ('dashboard.settings_page', 'Configuration', 'settings', ep == 'dashboard.settings_page'),
+        ] %}
+        <li class="nav-item"><a class="nav-link {{ 'active' if active }}" href="{{ url_for(target) }}" {% if active %}aria-current="page"{% endif %}>{{ icon(name) }}{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+      <div class="mt-3 mt-lg-auto">
+        <p class="sidebar-foot mb-2">Runs on this laptop. Nothing is submitted without your approval.</p>
+        <form method="post" action="{{ url_for('auth.logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="btn btn-outline-light btn-sm" type="submit">Sign out</button>
+          <button class="btn btn-sm btn-outline-light signout w-100" type="submit">Sign out</button>
         </form>
       </div>
     </div>
   </nav>
-  {% endif %}
 
-  <main class="container pb-5">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}
-        <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
-      {% endfor %}
-    {% endwith %}
-    {% block content %}{% endblock %}
+  <main class="main">
+    <div class="main-inner">
+      {{ flashes() }}
+      {% block content %}{% endblock %}
+    </div>
   </main>
+</div>
+{% else %}
+<main class="main-inner">
+  {{ flashes() }}
+  {{ self.content() }}
+</main>
+{% endif %}
+{% endblock %}
 
   <script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
 </body>

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Error {{ code }} · {{ app_name }}{% endblock %}
 {% block content %}
-<div class="text-center mt-5">
-  <h1 class="display-6">{{ code }}</h1>
-  <p class="text-body-secondary">{{ message }}</p>
+<div class="text-center py-5">
+  <div class="score band-low d-inline-flex px-4 mb-3"><span class="score-num">{{ code }}</span><span class="score-cap">error</span></div>
+  <p class="text-muted-ink">{{ message }}</p>
   <a href="{{ url_for('dashboard.index') }}" class="btn btn-outline-primary btn-sm">Back to overview</a>
 </div>
 {% endblock %}

@@ -1,45 +1,61 @@
 {% extends "base.html" %}
+{% from "_ui.html" import status_chip %}
 {% block title %}Configuration · {{ app_name }}{% endblock %}
 {% block content %}
-<h1 class="h3">Configuration</h1>
-<p class="small text-body-secondary">Read-only. Settings live in <code>config.yaml</code> (no secrets) and <code>.env</code> (secrets: shown only as set or missing).
-Edit the file, then restart the dashboard; scheduled runs read it fresh every time. Job preferences can be edited <a href="{{ url_for('dashboard.preferences') }}">here</a>.</p>
+<div class="page-head">
+  <div>
+    <h1>Configuration</h1>
+    <p class="lede">Read-only. Settings live in <code>config.yaml</code> (no secrets) and <code>.env</code> (secrets, shown only as set or missing).
+    Edit the file, then restart the dashboard; scheduled runs read it fresh every time. Job preferences can be edited <a href="{{ url_for('dashboard.preferences') }}">here</a>.</p>
+  </div>
+</div>
 
 <div class="row g-3">
   <div class="col-lg-5">
-    <div class="card mb-3"><div class="card-body">
-      <h2 class="h6">Setup checks <span class="badge text-bg-light border">{{ env }}</span></h2>
-      <ul class="list-unstyled small mb-0">
+    <section class="card mb-3"><div class="card-body">
+      <h2 class="section-title">Setup checks <small>{{ env }}</small></h2>
+      <ul class="item-list">
         {% for c in checks %}
-        <li class="py-1 border-bottom">
-          <span class="badge {{ 'text-bg-success' if c.ok else 'text-bg-danger' }}">{{ 'OK' if c.ok else 'MISSING' }}</span> {{ c.name }}
-          {% if not c.ok and c.hint %}<div class="text-body-secondary ms-4">{{ c.hint }}</div>{% endif %}
-          {% for w in c.warnings %}<div class="text-warning-emphasis ms-4">{{ w }}</div>{% endfor %}
+        <li class="align-items-start">
+          <div class="min-w-0">
+            <div class="fw-semibold">{{ c.name }}</div>
+            {% if not c.ok and c.hint %}<div class="item-sub">{{ c.hint }}</div>{% endif %}
+            {% for w in c.warnings %}<div class="small text-warning-emphasis">{{ w }}</div>{% endfor %}
+          </div>
+          {{ status_chip('OK', 'OK') if c.ok else status_chip('MISSING', 'Missing') }}
         </li>
         {% endfor %}
       </ul>
-    </div></div>
-    <div class="card"><div class="card-body">
-      <h2 class="h6">Scheduled tasks</h2>
-      <table class="table table-sm small mb-0">
+    </div></section>
+    <section class="card"><div class="card-body">
+      <h2 class="section-title">Scheduled tasks</h2>
+      <ul class="item-list">
         {% for t in schedule %}
-        <tr><td><code>{{ t.name }}</code></td><td>{% if t.installed %}{{ t.status }} · next {{ t.next_run }} · last {{ t.last_run }} {{ t.last_result }}{% else %}<span class="text-body-secondary">not installed</span>{% endif %}</td></tr>
-        {% else %}<tr><td class="text-body-secondary">Unavailable.</td></tr>{% endfor %}
-      </table>
-      <div class="small text-body-secondary mt-2"><code>python -m app.cli schedule-tasks --install</code> / <code>--uninstall</code></div>
-    </div></div>
+        <li class="align-items-start">
+          <div class="min-w-0">
+            <div class="fw-semibold">{{ t.name }}</div>
+            {% if t.installed %}<div class="item-sub tabular">next {{ t.next_run }}, last {{ t.last_run }} {{ t.last_result }}</div>{% endif %}
+          </div>
+          {% if t.installed %}<span class="chip plain">{{ t.status }}</span>{% else %}<span class="chip plain">not installed</span>{% endif %}
+        </li>
+        {% else %}<li class="text-muted-ink">Unavailable.</li>{% endfor %}
+      </ul>
+      <p class="item-sub mt-3 mb-0"><code>python -m app.cli schedule-tasks --install</code> or <code>--uninstall</code></p>
+    </div></section>
   </div>
   <div class="col-lg-7">
     {% for name, values in sections.items() %}
-    <div class="card mb-3"><div class="card-body">
-      <h2 class="h6"><code>{{ name }}</code></h2>
-      <table class="table table-sm small mb-0">
-        {% for key, value in values.items() %}
-        <tr><td class="text-nowrap" style="width: 40%"><code>{{ key }}</code></td>
-            <td>{% if value is mapping %}<pre class="mb-0 small">{{ value|tojson(indent=2) }}</pre>{% elif value is iterable and value is not string %}{{ value|join(', ') }}{% else %}{{ value }}{% endif %}</td></tr>
-        {% endfor %}
-      </table>
-    </div></div>
+    <section class="table-card mb-3">
+      <h2 class="section-title px-3 pt-3"><code>{{ name }}</code></h2>
+      <div class="table-responsive">
+        <table class="table small align-middle">
+          {% for key, value in values.items() %}
+          <tr><td class="key-col"><code>{{ key }}</code></td>
+              <td>{% if value is mapping %}<pre class="json mb-0">{{ value|tojson(indent=2) }}</pre>{% elif value is iterable and value is not string %}{{ value|join(', ') }}{% else %}{{ value }}{% endif %}</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+    </section>
     {% endfor %}
   </div>
 </div>

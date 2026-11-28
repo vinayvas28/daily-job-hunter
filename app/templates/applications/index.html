@@ -1,46 +1,46 @@
 {% extends "base.html" %}
+{% from "_ui.html" import status_chip %}
 {% block title %}Applications · {{ app_name }}{% endblock %}
 {% block content %}
-{% set badge = {'APPLIED': 'text-bg-success', 'AWAITING_APPROVAL': 'text-bg-primary', 'MANUAL_ACTION_REQUIRED': 'text-bg-warning',
-                'FAILED': 'text-bg-danger', 'IN_PROGRESS': 'text-bg-info', 'APPLICATION_REQUESTED': 'text-bg-info'} %}
-<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+<div class="page-head">
   <div>
-    <h1 class="h3 mb-0">Applications</h1>
-    <div class="text-body-secondary small">Every job you asked to apply for. "Applied" only appears with verified evidence.</div>
-  </div>
-  <div class="btn-group btn-group-sm" role="group" aria-label="Filter">
-    <a class="btn btn-outline-secondary {{ 'active' if not group }}" href="{{ url_for('applications.index') }}">All <span class="badge text-bg-light">{{ total }}</span></a>
-    {% for key, (label, statuses) in groups.items() %}
-      {% set n = namespace(v=0) %}{% for st in statuses %}{% set n.v = n.v + counts.get(st, 0) %}{% endfor %}
-      <a class="btn btn-outline-secondary {{ 'active' if group == key }}" href="{{ url_for('applications.index', group=key) }}">{{ label }} <span class="badge text-bg-light">{{ n.v }}</span></a>
-    {% endfor %}
+    <h1>Applications</h1>
+    <p class="lede">Every job you asked to apply for. "Applied" only appears with verified evidence.</p>
   </div>
 </div>
 
+<div class="segmented mb-3" role="group" aria-label="Filter">
+  <a class="{{ 'active' if not group }}" href="{{ url_for('applications.index') }}">All<span class="count">{{ total }}</span></a>
+  {% for key, (label, statuses) in groups.items() %}
+    {% set n = namespace(v=0) %}{% for st in statuses %}{% set n.v = n.v + counts.get(st, 0) %}{% endfor %}
+    <a class="{{ 'active' if group == key }}" href="{{ url_for('applications.index', group=key) }}">{{ label }}<span class="count">{{ n.v }}</span></a>
+  {% endfor %}
+</div>
+
 {% if not rows %}
-  <div class="alert alert-light border">No applications{{ ' in this group' if group }} yet. Reply <code>APPLY JOB-001</code> to a daily email to start one.</div>
+  <div class="card"><div class="card-body empty">No applications{{ ' in this group' if group }} yet. Reply <code>APPLY JOB-001</code> to a daily email to start one.</div></div>
 {% else %}
-<div class="card">
+<div class="table-card">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0 small">
-      <thead class="table-light"><tr>
+    <table class="table table-hover align-middle small">
+      <thead><tr>
         <th>Job</th><th>Role</th><th>Status</th><th>Requested</th><th>Submitted</th><th class="text-end">Attempts</th><th>Evidence / last problem</th>
       </tr></thead>
       <tbody>
       {% for job, attempts, submitted_at, latest in rows %}
         <tr>
-          <td><a href="{{ url_for('applications.detail', job_id=job.id) }}">{{ job.public_id }}</a></td>
-          <td><div class="fw-semibold">{{ job.title }}</div><div class="text-body-secondary">{{ job.company }}</div></td>
-          <td><span class="badge {{ badge.get(job.status, 'text-bg-secondary') }}">{{ job.status|replace('_', ' ') }}</span>
-            {% if latest and latest.status != job.status %}<div class="text-body-secondary">attempt: {{ latest.status|replace('_', ' ')|lower }}</div>{% endif %}</td>
-          <td class="text-nowrap">{{ job.application_requested_at|localtime }}</td>
-          <td class="text-nowrap">{{ submitted_at|localtime }}</td>
-          <td class="text-end">{{ attempts or 0 }}</td>
-          <td style="max-width: 22rem;">
+          <td><a class="job-id" href="{{ url_for('applications.detail', job_id=job.id) }}">{{ job.public_id }}</a></td>
+          <td><div class="fw-semibold">{{ job.title }}</div><div class="text-muted-ink">{{ job.company }}</div></td>
+          <td>{{ status_chip(job.status) }}
+            {% if latest and latest.status != job.status %}<div class="text-muted-ink mt-1">attempt: {{ latest.status|replace('_', ' ')|lower }}</div>{% endif %}</td>
+          <td class="text-nowrap tabular">{{ job.application_requested_at|localtime }}</td>
+          <td class="text-nowrap tabular">{{ submitted_at|localtime }}</td>
+          <td class="text-end tabular">{{ attempts or 0 }}</td>
+          <td class="cell-wide">
             {% if latest and latest.confirmation %}<span class="text-success">{{ latest.confirmation|truncate(110) }}</span>
             {% elif latest and (latest.error or latest.blocker) %}<span class="text-warning-emphasis">{{ (latest.error or latest.blocker)|truncate(110) }}</span>
-            {% elif latest and latest.needs_input %}<span class="text-body-secondary">needs {{ latest.needs_input|length }} answer(s)</span>
-            {% else %}<span class="text-body-secondary">—</span>{% endif %}
+            {% elif latest and latest.needs_input %}<span class="text-muted-ink">needs {{ latest.needs_input|length }} answer(s)</span>
+            {% else %}<span class="text-muted-ink">—</span>{% endif %}
           </td>
         </tr>
       {% endfor %}

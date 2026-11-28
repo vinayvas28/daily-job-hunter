@@ -1,9 +1,13 @@
 {% extends "base.html" %}
+{% from "_ui.html" import status_chip %}
 {% block title %}Profile · {{ app_name }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3 mb-0">Candidate profile</h1>
-  <span class="small text-body-secondary">Edit <code>profile.yaml</code>, then run <code>python -m app.cli import-profile</code></span>
+<div class="page-head">
+  <div>
+    <h1>Candidate profile</h1>
+    <p class="lede">What the assistant knows about you. Edit <code>profile.yaml</code>, then run <code>python -m app.cli import-profile</code>.</p>
+  </div>
+  <a class="btn btn-outline-primary btn-sm" href="{{ url_for('dashboard.preferences') }}">Edit job preferences</a>
 </div>
 
 {% if not profile %}
@@ -11,85 +15,91 @@
 {% else %}
 <div class="row g-3">
   <div class="col-lg-4">
-    <div class="card mb-3">
+    <section class="card mb-3">
       <div class="card-body">
-        <h2 class="h5">{{ profile.full_name }}</h2>
-        {% if profile.headline %}<div class="text-body-secondary mb-2">{{ profile.headline }}</div>{% endif %}
-        <dl class="row small mb-0">
-          <dt class="col-5">Location</dt><dd class="col-7">{{ profile.location or '—' }}</dd>
-          <dt class="col-5">Experience</dt><dd class="col-7">{{ profile.total_experience_years }} years</dd>
-          <dt class="col-5">Email</dt><dd class="col-7">{{ profile.email or '—' }}</dd>
-          <dt class="col-5">Phone</dt><dd class="col-7">{{ profile.phone or '—' }}</dd>
-          <dt class="col-5">Resume</dt>
-          <dd class="col-7">{% if resume_present %}<span class="text-success">Found</span>{% else %}<span class="text-danger">Missing</span>{% endif %}</dd>
+        <h2 class="h4 mb-1">{{ profile.full_name }}</h2>
+        {% if profile.headline %}<p class="text-muted-ink mb-3">{{ profile.headline }}</p>{% endif %}
+        <dl class="facts">
+          <dt>Location</dt><dd>{{ profile.location or '—' }}</dd>
+          <dt>Experience</dt><dd>{{ profile.total_experience_years }} years</dd>
+          <dt>Email</dt><dd>{{ profile.email or '—' }}</dd>
+          <dt>Phone</dt><dd>{{ profile.phone or '—' }}</dd>
+          <dt>Resume</dt><dd>{{ status_chip('SUCCESS', 'Found') if resume_present else status_chip('FAILED', 'Missing') }}</dd>
         </dl>
       </div>
-    </div>
+    </section>
 
     {% set pref = profile.preferences %}
     {% if pref %}
-    <div class="card">
+    <section class="card">
       <div class="card-body">
-        <h2 class="h6 d-flex justify-content-between">Job preferences <a class="btn btn-sm btn-outline-primary" href="{{ url_for('dashboard.preferences') }}">Edit</a></h2>
-        <div class="small mb-2">Experience: {{ pref.min_experience_years }}–{{ pref.max_experience_years }} yrs (consider up to {{ pref.hard_max_experience_years }})</div>
-        <div class="small mb-2">Remote: {{ 'Yes, if eligible from ' ~ pref.remote_eligibility_country if pref.remote_allowed else 'No' }}</div>
-        <div class="small fw-semibold mt-3">Primary roles</div>
-        <ul class="small mb-2">{% for r in pref.target_roles if r.priority == 'primary' %}<li>{{ r.title }}</li>{% endfor %}</ul>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="section-title mb-0">Job preferences</h2>
+          <a class="small" href="{{ url_for('dashboard.preferences') }}">Edit</a>
+        </div>
+        <dl class="facts mb-3">
+          <dt>Experience</dt><dd>{{ pref.min_experience_years }}–{{ pref.max_experience_years }} yrs (consider up to {{ pref.hard_max_experience_years }})</dd>
+          <dt>Remote</dt><dd>{{ 'Yes, if eligible from ' ~ pref.remote_eligibility_country if pref.remote_allowed else 'No' }}</dd>
+        </dl>
+        <div class="small fw-semibold">Primary roles</div>
+        <div class="mb-2 mt-1">{% for r in pref.target_roles if r.priority == 'primary' %}<span class="tag tag-skill">{{ r.title }}</span>{% endfor %}</div>
         <div class="small fw-semibold">Secondary roles</div>
-        <ul class="small mb-2">{% for r in pref.target_roles if r.priority == 'secondary' %}<li>{{ r.title }}</li>{% else %}<li class="text-body-secondary">None</li>{% endfor %}</ul>
+        <div class="mb-2 mt-1">{% for r in pref.target_roles if r.priority == 'secondary' %}<span class="tag">{{ r.title }}</span>{% else %}<span class="text-muted-ink small">None</span>{% endfor %}</div>
         <div class="small fw-semibold">Locations</div>
-        <div class="small">{% for l in pref.locations %}<span class="badge text-bg-light border me-1 mb-1">{{ l.name }}</span>{% endfor %}</div>
+        <div class="mt-1">{% for l in pref.locations %}<span class="tag">{{ l.name }}</span>{% endfor %}</div>
       </div>
-    </div>
+    </section>
     {% endif %}
   </div>
 
   <div class="col-lg-8">
-    <div class="card mb-3">
+    <section class="card mb-3">
       <div class="card-body">
-        <h2 class="h6">Skills</h2>
+        <h2 class="section-title">Skills</h2>
         {% for category, names in skills_by_category.items() %}
-          <div class="mb-2"><span class="small fw-semibold">{{ category }}:</span>
-            {% for n in names %}<span class="badge text-bg-primary-subtle text-primary-emphasis me-1">{{ n }}</span>{% endfor %}
+          <div class="mb-2"><div class="small fw-semibold mb-1">{{ category }}</div>
+            {% for n in names %}<span class="tag tag-skill">{{ n }}</span>{% endfor %}
           </div>
         {% endfor %}
       </div>
-    </div>
+    </section>
 
-    <div class="card mb-3">
+    <section class="card mb-3">
       <div class="card-body">
-        <h2 class="h6">Experience</h2>
+        <h2 class="section-title">Experience</h2>
+        <ol class="timeline">
         {% for e in profile.experience %}
-          <div class="mb-3">
-            <div class="fw-semibold">{{ e.title }} · {{ e.company }}</div>
-            <div class="small text-body-secondary">{{ e.start_date.strftime('%b %Y') }} – {{ e.end_date.strftime('%b %Y') if e.end_date else 'Present' }}</div>
-            <ul class="small mb-0">{% for h in e.highlights %}<li>{{ h }}</li>{% endfor %}</ul>
-          </div>
+          <li>
+            <div class="fw-semibold">{{ e.title }}, {{ e.company }}</div>
+            <div class="when">{{ e.start_date.strftime('%b %Y') }} – {{ e.end_date.strftime('%b %Y') if e.end_date else 'Present' }}</div>
+            <ul class="small mb-0 mt-1">{% for h in e.highlights %}<li>{{ h }}</li>{% endfor %}</ul>
+          </li>
         {% endfor %}
+        </ol>
       </div>
-    </div>
+    </section>
 
-    <div class="card mb-3">
+    <section class="card mb-3">
       <div class="card-body">
-        <h2 class="h6">Education</h2>
+        <h2 class="section-title">Education</h2>
         {% for ed in profile.education %}
-          <div class="small">{{ ed.degree }}{% if ed.field_of_study %} in {{ ed.field_of_study }}{% endif %}{% if ed.institution %}, {{ ed.institution }}{% endif %}{% if ed.end_year %} ({{ ed.end_year }}){% endif %}</div>
+          <div>{{ ed.degree }}{% if ed.field_of_study %} in {{ ed.field_of_study }}{% endif %}{% if ed.institution %}, {{ ed.institution }}{% endif %}{% if ed.end_year %} <span class="text-muted-ink">({{ ed.end_year }})</span>{% endif %}</div>
         {% endfor %}
       </div>
-    </div>
+    </section>
 
     {% if profile.projects %}
-    <div class="card">
+    <section class="card">
       <div class="card-body">
-        <h2 class="h6">Projects</h2>
+        <h2 class="section-title">Projects</h2>
         {% for p in profile.projects %}
-          <div class="mb-2"><span class="fw-semibold small">{{ p.name }}</span>
-            <div class="small">{{ p.description or '' }}</div>
-            {% for t in p.technologies %}<span class="badge text-bg-light border me-1">{{ t }}</span>{% endfor %}
+          <div class="mb-3"><div class="fw-semibold">{{ p.name }}</div>
+            <div class="small mb-1">{{ p.description or '' }}</div>
+            {% for t in p.technologies %}<span class="tag">{{ t }}</span>{% endfor %}
           </div>
         {% endfor %}
       </div>
-    </div>
+    </section>
     {% endif %}
   </div>
 </div>

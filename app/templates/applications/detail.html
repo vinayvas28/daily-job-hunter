@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {% from "_tasks.html" import task_control %}
+{% from "_ui.html" import status_chip %}
 {% block title %}{{ job.public_id }} application · {{ app_name }}{% endblock %}
 {% block content %}
 {% set here = url_for('applications.detail', job_id=job.id) %}
-{% set badge = {'APPLIED': 'text-bg-success', 'AWAITING_APPROVAL': 'text-bg-primary', 'APPROVED': 'text-bg-primary',
-                'MANUAL_ACTION_REQUIRED': 'text-bg-warning', 'UNVERIFIED': 'text-bg-warning', 'NEEDS_INPUT': 'text-bg-warning',
-                'FAILED': 'text-bg-danger', 'SUPERSEDED': 'text-bg-secondary', 'IN_PROGRESS': 'text-bg-info',
-                'SUBMITTING': 'text-bg-info', 'APPLICATION_REQUESTED': 'text-bg-info'} %}
-<a href="{{ url_for('applications.index') }}" class="small">&larr; All applications</a>
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-2 mb-3">
-  <div>
-    <div class="text-body-secondary small">{{ job.public_id }} · <a href="{{ url_for('jobs.detail', job_id=job.id) }}">job analysis</a></div>
-    <h1 class="h3 mb-1">{{ job.title }}</h1>
-    <div class="fs-5">{{ job.company }}</div>
+<a href="{{ url_for('applications.index') }}" class="back-link">&larr; All applications</a>
+<div class="page-head">
+  <div class="min-w-0">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+      <span class="job-id">{{ job.public_id }}</span>
+      <a class="small" href="{{ url_for('jobs.detail', job_id=job.id) }}">Job analysis</a>
+    </div>
+    <h1>{{ job.title }}</h1>
+    <p class="lede fs-6 text-body">{{ job.company }}</p>
   </div>
-  <div class="text-end">
-    <span class="badge fs-6 {{ badge.get(job.status, 'text-bg-secondary') }}">{{ job.status|replace('_', ' ') }}</span>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    {{ status_chip(job.status, size='chip-lg') }}
     {% set link = (job.apply_url or job.url)|safe_url %}
-    {% if link %}<div class="mt-2"><a class="btn btn-outline-primary btn-sm" href="{{ link }}" target="_blank" rel="noopener noreferrer">Application page</a></div>{% endif %}
+    {% if link %}<a class="btn btn-outline-primary btn-sm" href="{{ link }}" target="_blank" rel="noopener noreferrer">Application page</a>{% endif %}
   </div>
 </div>
 
@@ -31,40 +31,42 @@
 
 {% set latest = h.latest %}
 {% if latest and latest.status == 'AWAITING_APPROVAL' %}
-<div class="card border-primary mb-3"><div class="card-body">
-  <h2 class="h5">Review and approve <span class="small text-body-secondary fw-normal">attempt {{ latest.attempt }}, prepared {{ latest.prepared_at|localtime }} IST</span></h2>
-  <p class="small mb-2">The form is filled in and was <strong>not</strong> submitted (it stopped before "{{ latest.submit_label }}").
+<section class="card panel-primary mb-3"><div class="card-body">
+  <h2 class="section-title">Review and approve <small>attempt {{ latest.attempt }}, prepared {{ latest.prepared_at|localtime }} IST</small></h2>
+  <p class="small mb-3">The form is filled in and was <strong>not</strong> submitted (it stopped before "{{ latest.submit_label }}").
   Check every value. Before submitting, the form is filled again and compared with exactly this; if anything differs, nothing is sent and you get a new review.</p>
-  <div class="table-responsive"><table class="table table-sm small">
+  <div class="table-card mb-3"><div class="table-responsive"><table class="table small align-middle">
     <thead><tr><th>Field</th><th>Value</th><th>From</th></tr></thead>
     {% for f in latest.fields if f.action in ('FILL', 'SELECT', 'UPLOAD', 'CHECK') %}
-    <tr><td>{{ f.label }}</td><td>{{ f.shown or f.value }}</td><td class="text-body-secondary">{{ f.source }}</td></tr>
+    <tr><td class="fw-semibold">{{ f.label }}</td><td>{{ f.shown or f.value }}</td><td class="text-muted-ink">{{ f.source }}</td></tr>
     {% endfor %}
-  </table></div>
+  </table></div></div>
   {% if latest.consent_items %}
   <div class="small fw-semibold">Declarations: approving means you make these, and they get ticked:</div>
   <ul class="small">{% for c in latest.consent_items %}<li>{{ c }}</li>{% endfor %}</ul>
   {% endif %}
-  {% if latest.screenshots %}<div class="small mb-2">Screenshots:
+  {% if latest.screenshots %}<div class="small mb-3">Screenshots:
     {% for s in latest.screenshots %}<a class="ms-1" href="{{ url_for('applications.screenshot', job_id=job.id, application_id=latest.id, index=loop.index0) }}" target="_blank" rel="noopener">{{ loop.index }}</a>{% endfor %}</div>{% endif %}
   <form method="post" action="{{ url_for('applications.approve', job_id=job.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="application_id" value="{{ latest.id }}">
-    <div class="form-check mb-2">
+    <div class="form-check mb-3">
       <input class="form-check-input" type="checkbox" name="confirm" value="yes" id="confirm" required>
       <label class="form-check-label small" for="confirm">I checked every value above{% if latest.consent_items %} and I make the declarations listed{% endif %}.</label>
     </div>
-    <button class="btn btn-primary btn-sm" type="submit" name="submit_now" value="yes" {{ 'disabled' if not submission_enabled }}>Approve and submit now</button>
-    <button class="btn btn-outline-primary btn-sm" type="submit" name="submit_now" value="no">Approve (submit on the next run)</button>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-primary btn-sm" type="submit" name="submit_now" value="yes" {{ 'disabled' if not submission_enabled }}>Approve and submit now</button>
+      <button class="btn btn-outline-primary btn-sm" type="submit" name="submit_now" value="no">Approve (submit on the next run)</button>
+    </div>
   </form>
-</div></div>
+</div></section>
 {% elif latest and latest.status in ('APPROVED', 'SUBMITTING') %}
-<div class="alert alert-info small d-flex justify-content-between align-items-center gap-2">
+<div class="alert alert-info small d-flex flex-wrap justify-content-between align-items-center gap-2">
   <div>Approved {{ latest.approved_at|localtime }} IST. Submission {{ 'is running now' if latest.status == 'SUBMITTING' else 'is pending' }}.</div>
   {% if latest.status == 'APPROVED' and submission_enabled %}{{ task_control('submit', {'label': 'Submit now', 'help': ''}, runs.get('submit'), here) }}{% endif %}
 </div>
 {% elif job.status == 'APPLICATION_REQUESTED' or (latest and latest.status == 'NEEDS_INPUT') %}
-<div class="alert alert-light border small d-flex justify-content-between align-items-center gap-2">
+<div class="alert alert-warning small d-flex flex-wrap justify-content-between align-items-center gap-2">
   <div>{% if latest and latest.status == 'NEEDS_INPUT' %}Waiting for your answers in <code>data/private/answers.yaml</code>: {{ latest.needs_input|map(attribute='label')|join('; ') }}. Save the file, then prepare again.
        {% else %}Queued for preparation.{% endif %}</div>
   {{ task_control('prepare', {'label': 'Prepare now', 'help': ''}, runs.get('prepare'), here) }}
@@ -73,57 +75,55 @@
 
 <div class="row g-3">
   <div class="col-lg-4">
-    <div class="card mb-3"><div class="card-body small">
-      <h2 class="h6">Tracking</h2>
-      <dl class="row mb-0">
-        <dt class="col-6">Discovered</dt><dd class="col-6">{{ h.discovered_at|localtime }}</dd>
-        <dt class="col-6">Shortlisted</dt><dd class="col-6">{{ h.shortlisted_at|localtime }}</dd>
-        <dt class="col-6">Emailed to you</dt><dd class="col-6">{{ h.emailed_at|localtime }}</dd>
-        <dt class="col-6">Application requested</dt><dd class="col-6">{{ h.requested_at|localtime }}</dd>
-        <dt class="col-6">Submitted</dt><dd class="col-6">{{ h.submitted_at|localtime }}</dd>
-        <dt class="col-6">Confirmation</dt><dd class="col-6">{{ h.confirmation or '—' }}</dd>
-        {% if h.confirmation_number %}<dt class="col-6">Reference</dt><dd class="col-6"><strong>{{ h.confirmation_number }}</strong></dd>{% endif %}
-        {% if h.error and job.status != 'APPLIED' %}<dt class="col-6">Last problem</dt><dd class="col-6 text-warning-emphasis">{{ h.error }}</dd>{% endif %}
+    <section class="card mb-3"><div class="card-body">
+      <h2 class="section-title">Tracking</h2>
+      <dl class="facts">
+        <dt>Discovered</dt><dd class="tabular">{{ h.discovered_at|localtime }}</dd>
+        <dt>Shortlisted</dt><dd class="tabular">{{ h.shortlisted_at|localtime }}</dd>
+        <dt>Emailed to you</dt><dd class="tabular">{{ h.emailed_at|localtime }}</dd>
+        <dt>Requested</dt><dd class="tabular">{{ h.requested_at|localtime }}</dd>
+        <dt>Submitted</dt><dd class="tabular">{{ h.submitted_at|localtime }}</dd>
+        <dt>Confirmation</dt><dd>{{ h.confirmation or '—' }}</dd>
+        {% if h.confirmation_number %}<dt>Reference</dt><dd><strong>{{ h.confirmation_number }}</strong></dd>{% endif %}
+        {% if h.error and job.status != 'APPLIED' %}<dt>Last problem</dt><dd class="text-warning-emphasis">{{ h.error }}</dd>{% endif %}
       </dl>
-    </div></div>
+    </div></section>
   </div>
 
   <div class="col-lg-8">
-    <div class="card mb-3"><div class="card-body">
-      <h2 class="h6">Attempts</h2>
+    <section class="card mb-3"><div class="card-body">
+      <h2 class="section-title">Attempts</h2>
       {% for a in h.applications|reverse %}
-      <div class="border rounded p-2 mb-2 small">
+      <div class="attempt">
         <div class="d-flex justify-content-between flex-wrap gap-2">
-          <div><strong>Attempt {{ a.attempt }}</strong> <span class="badge {{ badge.get(a.status, 'text-bg-secondary') }}">{{ a.status|replace('_', ' ') }}</span></div>
-          <div class="text-body-secondary">prepared {{ a.prepared_at|localtime }}{% if a.approved_at %} · approved {{ a.approved_at|localtime }}{% endif %}{% if a.submitted_at %} · submitted {{ a.submitted_at|localtime }}{% endif %}</div>
+          <div class="d-flex align-items-center gap-2"><strong>Attempt {{ a.attempt }}</strong> {{ status_chip(a.status) }}</div>
+          <div class="text-muted-ink tabular">prepared {{ a.prepared_at|localtime }}{% if a.approved_at %}, approved {{ a.approved_at|localtime }}{% endif %}{% if a.submitted_at %}, submitted {{ a.submitted_at|localtime }}{% endif %}</div>
         </div>
-        {% if a.needs_input %}<div class="mt-1">Needed your input: {{ a.needs_input|map(attribute='label')|join('; ') }}</div>{% endif %}
-        {% if a.consent_items %}<div class="mt-1 text-body-secondary">Declarations: {{ a.consent_items|join('; ') }}</div>{% endif %}
-        {% if a.confirmation %}<div class="mt-1 text-success">{{ a.confirmation }}</div>{% endif %}
-        {% if a.error or a.blocker %}<div class="mt-1 text-warning-emphasis">{{ a.error or a.blocker }}</div>{% endif %}
+        {% if a.needs_input %}<div class="mt-2">Needed your input: {{ a.needs_input|map(attribute='label')|join('; ') }}</div>{% endif %}
+        {% if a.consent_items %}<div class="mt-2 text-muted-ink">Declarations: {{ a.consent_items|join('; ') }}</div>{% endif %}
+        {% if a.confirmation %}<div class="mt-2 text-success">{{ a.confirmation }}</div>{% endif %}
+        {% if a.error or a.blocker %}<div class="mt-2 text-warning-emphasis">{{ a.error or a.blocker }}</div>{% endif %}
         {% if a.screenshots %}
-          <div class="mt-1">Screenshots:
+          <div class="mt-2">Screenshots:
           {% for s in a.screenshots %}<a class="ms-1" href="{{ url_for('applications.screenshot', job_id=job.id, application_id=a.id, index=loop.index0) }}" target="_blank" rel="noopener">{{ loop.index }}</a>{% endfor %}
           </div>
         {% endif %}
       </div>
-      {% else %}<div class="small text-body-secondary">Not prepared yet: <code>prepare-applications</code> picks up queued requests.</div>{% endfor %}
-    </div></div>
+      {% else %}<p class="empty mb-0">Not prepared yet: <code>prepare-applications</code> picks up queued requests.</p>{% endfor %}
+    </div></section>
 
-    <div class="card"><div class="card-body">
-      <h2 class="h6">Timeline <span class="small text-body-secondary fw-normal">(every status change, who made it, and why)</span></h2>
-      <table class="table table-sm small mb-0">
-        <thead><tr><th>When (IST)</th><th>What</th><th>By</th><th>Why</th></tr></thead>
+    <section class="card"><div class="card-body">
+      <h2 class="section-title">Timeline <small>every status change, who made it, and why</small></h2>
+      <ol class="timeline">
         {% for e in h.events|reverse %}
-        <tr>
-          <td class="text-nowrap">{{ e.at|localtime }}</td>
-          <td class="text-nowrap">{{ e.entity }}{% if e.attempt %} #{{ e.attempt }}{% endif %}: {{ (e.from_status or 'new')|replace('_', ' ')|lower }} → <strong>{{ e.to_status|replace('_', ' ')|lower }}</strong></td>
-          <td class="text-body-secondary">{{ e.actor|replace('_', ' ') }}</td>
-          <td>{{ e.reason or '' }}</td>
-        </tr>
-        {% endfor %}
-      </table>
-    </div></div>
+        <li>
+          <div class="when">{{ e.at|localtime }} IST, by {{ e.actor|replace('_', ' ') }}</div>
+          <div>{{ e.entity }}{% if e.attempt %} #{{ e.attempt }}{% endif %}: {{ (e.from_status or 'new')|replace('_', ' ')|lower }} → <strong>{{ e.to_status|replace('_', ' ')|lower }}</strong></div>
+          {% if e.reason %}<div class="text-muted-ink">{{ e.reason }}</div>{% endif %}
+        </li>
+        {% else %}<li class="text-muted-ink">No changes recorded yet.</li>{% endfor %}
+      </ol>
+    </div></section>
   </div>
 </div>
 {% endblock %}

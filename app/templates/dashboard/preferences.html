@@ -1,44 +1,48 @@
 {% extends "base.html" %}
 {% block title %}Job preferences · {{ app_name }}{% endblock %}
 {% block content %}
-<a href="{{ url_for('dashboard.profile') }}" class="small">&larr; Profile</a>
-<h1 class="h3 mt-2">Job preferences</h1>
-<p class="small text-body-secondary">Saved into the <code>preferences:</code> section of <code>{{ path.name }}</code> (the rest of the file is not touched;
-a backup is kept as <code>{{ path.name }}.bak</code>) and imported right away. Changes apply from the next job search.</p>
+<a href="{{ url_for('dashboard.profile') }}" class="back-link">&larr; Profile</a>
+<div class="page-head">
+  <div>
+    <h1>Job preferences</h1>
+    <p class="lede">Saved into the <code>preferences:</code> section of <code>{{ path.name }}</code> (the rest of the file is not touched;
+    a backup is kept as <code>{{ path.name }}.bak</code>) and imported right away. Changes apply from the next job search.</p>
+  </div>
+</div>
 
 <form method="post" class="card"><div class="card-body">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="row g-3">
     <div class="col-md-6">
-      <label class="form-label fw-semibold" for="primary_roles">Primary roles <span class="text-body-secondary fw-normal small">(one per line, most wanted first)</span></label>
+      <label class="form-label" for="primary_roles">Primary roles <span class="text-muted-ink fw-normal small">(one per line, most wanted first)</span></label>
       <textarea class="form-control" id="primary_roles" name="primary_roles" rows="8" required>{{ form.primary_roles|join('\n') }}</textarea>
     </div>
     <div class="col-md-6">
-      <label class="form-label fw-semibold" for="secondary_roles">Secondary roles</label>
+      <label class="form-label" for="secondary_roles">Secondary roles</label>
       <textarea class="form-control" id="secondary_roles" name="secondary_roles" rows="8">{{ form.secondary_roles|join('\n') }}</textarea>
     </div>
     <div class="col-md-6">
-      <label class="form-label fw-semibold" for="locations">Preferred locations <span class="text-body-secondary fw-normal small">(ranked)</span></label>
+      <label class="form-label" for="locations">Preferred locations <span class="text-muted-ink fw-normal small">(ranked)</span></label>
       <textarea class="form-control" id="locations" name="locations" rows="6">{{ form.locations|join('\n') }}</textarea>
     </div>
     <div class="col-md-6">
-      <label class="form-label fw-semibold" for="excluded_title_keywords">Skip titles containing</label>
+      <label class="form-label" for="excluded_title_keywords">Skip titles containing</label>
       <textarea class="form-control" id="excluded_title_keywords" name="excluded_title_keywords" rows="6">{{ form.excluded_title_keywords|join('\n') }}</textarea>
     </div>
     <div class="col-md-4">
-      <label class="form-label fw-semibold" for="min_experience_years">Experience from (years)</label>
+      <label class="form-label" for="min_experience_years">Experience from (years)</label>
       <input class="form-control" type="number" step="0.5" min="0" max="40" id="min_experience_years" name="min_experience_years" value="{{ form.min_experience_years }}">
     </div>
     <div class="col-md-4">
-      <label class="form-label fw-semibold" for="max_experience_years">to (years)</label>
+      <label class="form-label" for="max_experience_years">to (years)</label>
       <input class="form-control" type="number" step="0.5" min="0" max="40" id="max_experience_years" name="max_experience_years" value="{{ form.max_experience_years }}">
     </div>
     <div class="col-md-4">
-      <label class="form-label fw-semibold" for="hard_max_experience_years">Still consider up to</label>
+      <label class="form-label" for="hard_max_experience_years">Still consider up to</label>
       <input class="form-control" type="number" step="0.5" min="0" max="40" id="hard_max_experience_years" name="hard_max_experience_years" value="{{ form.hard_max_experience_years }}">
     </div>
     <div class="col-md-6">
-      <div class="form-label fw-semibold">Seniority levels</div>
+      <div class="form-label">Seniority levels</div>
       {% for s in seniority %}
       <div class="form-check form-check-inline">
         <input class="form-check-input" type="checkbox" id="seniority_{{ s }}" name="seniority_{{ s }}" {{ 'checked' if s in form.seniority_levels }}>

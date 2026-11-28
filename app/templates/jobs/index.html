@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_ui.html" import status_chip, score_box, icon, years %}
 {% block title %}Jobs · {{ app_name }}{% endblock %}
 {# Builds the current URL with some query args overridden. Jinja macros receive
    extra keyword arguments in the implicit `kwargs` variable. #}
@@ -8,61 +9,60 @@
   {{ url_for('jobs.index', **args) }}
 {%- endmacro %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h1 class="h3 mb-0">Discovered jobs <span class="text-body-secondary fs-6">{{ total }}</span></h1>
-  <div class="d-flex flex-wrap gap-2">
-    <div class="btn-group btn-group-sm" role="group" aria-label="Sort">
-      <a class="btn btn-outline-secondary {{ 'active' if sort == 'score' }}" href="{{ qs(sort='score', page=None) }}">Best match</a>
-      <a class="btn btn-outline-secondary {{ 'active' if sort == 'posted' }}" href="{{ qs(sort='posted', page=None) }}">Newest</a>
-    </div>
-    <div class="btn-group btn-group-sm" role="group" aria-label="Filter">
-      <a class="btn btn-outline-secondary {{ 'active' if not priority }}" href="{{ qs(priority=None, page=None) }}">All roles</a>
-      <a class="btn btn-outline-secondary {{ 'active' if priority == 'primary' }}" href="{{ qs(priority='primary', page=None) }}">Primary</a>
-      <a class="btn btn-outline-secondary {{ 'active' if priority == 'secondary' }}" href="{{ qs(priority='secondary', page=None) }}">Secondary</a>
-      <a class="btn btn-outline-secondary {{ 'active' if show_inactive }}" href="{{ qs(inactive=None if show_inactive else '1', page=None) }}">Include closed</a>
-      <a class="btn btn-outline-secondary {{ 'active' if stage }}" href="{{ qs(stage=None if stage else 'shortlisted', page=None) }}">Shortlisted only</a>
-    </div>
+<div class="page-head">
+  <div>
+    <h1>Discovered jobs <span class="text-muted-ink fs-6 fw-normal tabular">{{ total }}</span></h1>
+    <p class="lede">Every posting that passed your filters, from public job boards and your Naukri alerts.</p>
+  </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <div class="segmented" role="group" aria-label="Sort">
+    <a class="{{ 'active' if sort == 'score' }}" href="{{ qs(sort='score', page=None) }}">Best match</a>
+    <a class="{{ 'active' if sort == 'posted' }}" href="{{ qs(sort='posted', page=None) }}">Newest</a>
+  </div>
+  <div class="segmented" role="group" aria-label="Filter">
+    <a class="{{ 'active' if not priority }}" href="{{ qs(priority=None, page=None) }}">All roles</a>
+    <a class="{{ 'active' if priority == 'primary' }}" href="{{ qs(priority='primary', page=None) }}">Primary</a>
+    <a class="{{ 'active' if priority == 'secondary' }}" href="{{ qs(priority='secondary', page=None) }}">Secondary</a>
+  </div>
+  <div class="segmented" role="group" aria-label="Show">
+    <a class="{{ 'active' if stage }}" href="{{ qs(stage=None if stage else 'shortlisted', page=None) }}">Shortlisted only</a>
+    <a class="{{ 'active' if show_inactive }}" href="{{ qs(inactive=None if show_inactive else '1', page=None) }}">Include closed</a>
   </div>
 </div>
 
 {% if not rows %}
-  <div class="alert alert-info">No jobs yet. Run <code>.venv\Scripts\python -m app.cli discover-jobs</code>.</div>
+  <div class="card"><div class="card-body empty">No jobs yet. Run <code>.venv\Scripts\python -m app.cli discover-jobs</code>, or press "Discover jobs" on the overview.</div></div>
 {% else %}
-<div class="card">
-  <div class="table-responsive">
-    <table class="table table-hover table-sm mb-0 align-middle">
-      <thead>
-        <tr><th>ID</th><th class="text-end">Match</th><th>Role</th><th>Company</th><th>Location</th><th>Experience</th><th>Posted</th></tr>
-      </thead>
-      <tbody>
-      {% for job, job_score in rows %}
-        <tr class="{{ 'text-body-secondary' if not job.is_active }}">
-          <td class="text-nowrap"><a href="{{ url_for('jobs.detail', job_id=job.id) }}">{{ job.public_id }}</a></td>
-          <td class="text-end">
-            {% if job_score is not none %}
-              <span class="badge {{ 'text-bg-success' if job_score >= 70 else ('text-bg-warning' if job_score >= 50 else 'text-bg-secondary') }}">{{ job_score }}</span>
-            {% else %}<span class="small text-body-secondary">—</span>{% endif %}
-          </td>
-          <td>
-            {{ job.title }}
-            <div class="small text-body-secondary">matched: {{ job.matched_role }}{% if job.role_priority == 'secondary' %} (secondary){% endif %}</div>
-          </td>
-          <td>{{ job.company }}</td>
-          <td class="small">
-            {{ job.location|truncate(60) }}
-            {% if job.location_category == 'remote_unspecified' %}<span class="badge text-bg-warning">remote: region?</span>{% endif %}
-          </td>
-          <td class="small text-nowrap">
-            {% if job.experience_min_years is not none %}{{ '%g'|format(job.experience_min_years) }}{% if job.experience_max_years %}–{{ '%g'|format(job.experience_max_years) }}{% else %}+{% endif %} yrs{% else %}<span class="text-body-secondary">not stated</span>{% endif %}
-          </td>
-          <td class="small text-nowrap">{{ job.posted_at|localtime('%d %b %Y') }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+<div class="job-grid">
+  {% for job, job_score in rows %}
+  <article class="job-card {{ 'is-closed' if not job.is_active }}">
+    {{ score_box(job_score) }}
+    <div class="min-w-0">
+      <div class="card-top">
+        <a class="job-id" href="{{ url_for('jobs.detail', job_id=job.id) }}" tabindex="-1" aria-hidden="true">{{ job.public_id }}</a>
+        {% if job.status != 'DISCOVERED' %}{{ status_chip(job.status) }}{% endif %}
+      </div>
+      <h2 class="h6 m-0"><a class="job-title stretched-link" href="{{ url_for('jobs.detail', job_id=job.id) }}">{{ job.title }}</a></h2>
+      <div class="company">{{ job.company }}</div>
+      <div class="job-facts">
+        <span>{{ icon('pin') }}{{ job.location|truncate(48) or 'Location not stated' }}</span>
+        <span>{{ icon('level') }}{{ years(job.experience_min_years, job.experience_max_years) or 'Experience not stated' }}</span>
+        {% if job.posted_at %}<span>{{ icon('clock') }}{{ job.posted_at|localtime('%d %b %Y') }}</span>{% endif %}
+        {% if job.salary_text %}<span>{{ icon('cash') }}{{ job.salary_text|truncate(30) }}</span>{% endif %}
+      </div>
+      <div class="chips">
+        <span class="chip plain tone-brand" title="The target role this title matched">{{ job.matched_role }}{% if job.role_priority == 'secondary' %} (secondary){% endif %}</span>
+        {% if job.location_category == 'remote_unspecified' %}<span class="chip plain tone-attention">Remote: region unclear</span>{% endif %}
+        {% if job.source == 'naukri' %}<span class="chip plain">From your Naukri alert</span>{% endif %}
+        {% if not job.is_active %}<span class="chip plain">Closed</span>{% endif %}
+      </div>
+    </div>
+  </article>
+  {% endfor %}
 </div>
-<p class="small text-body-secondary mt-2">Match is a 0–100 heuristic from Claude's rubric-based analysis, for ranking only, not a prediction of hiring success. "—" means not analysed yet.</p>
+<p class="item-sub mt-3">The match score is a 0–100 ranking computed in Python from verified requirements and your resume. It ranks jobs; it doesn't predict hiring. "Not scored" means the job hasn't been analysed yet.</p>
 {% if total > page_size %}
 <nav class="mt-3" aria-label="Pages">
   <ul class="pagination pagination-sm">

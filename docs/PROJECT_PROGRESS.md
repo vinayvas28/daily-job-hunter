@@ -210,6 +210,15 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
 - [x] Live `watch-replies --once` against Gmail: connected, no unhandled replies; 673 tests passing
 - [x] Installed by the user; email-watch task running
 
+## Dashboard redesign (2026-11-28)
+- [x] New design system in `app/static/css/app.css` over the vendored Bootstrap: pine/mist palette, marigold only
+      for "needs you", Bahnschrift (headings, job ids, score numerals) + Segoe UI Variable, both built into Windows
+      (no font downloads; CSP stays `default-src 'self'`, no inline styles)
+- [x] Sidebar layout (top bar on phones); overview pipeline as connected steps; jobs as a card grid led by the score;
+      score gauge on the job page; status chips (`_ui.html` macros); vertical timelines; restyled forms and logs
+- [x] Same routes, forms, CSRF and wording the safety rules depend on; 673 tests passing; checked with screenshots of
+      real data at 1440 px and 390 px (no console errors)
+
 ## Known issues / notes
 - Discovery only sees companies listed in `config/companies.yaml`. Coverage grows by adding boards.
 - Title matching is deliberately lenient (e.g. "Forward Deployed Engineer, Industry Solutions"
