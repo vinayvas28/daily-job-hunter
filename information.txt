@@ -1,0 +1,1177 @@
+================================================================================
+                    DAILY JOB HUNTER - COMPLETE PROJECT GUIDE
+================================================================================
+
+Who this is for: anyone who has to understand, explain, run or change this project. It starts with
+the big picture and goes down to the individual .py files. You don't need to read the code first.
+
+Contents
+  1.  What the project does, in one page
+  2.  The golden rules (and why they shape everything)
+  3.  Technology used, and why each piece was chosen
+  4.  Folder layout
+  5.  Configuration: .env, config.yaml, data/private
+  6.  The database: tables and statuses
+  7.  End-to-end walkthrough: one job's life story
+  8.  Module by module: every .py file explained
+        8.1  Core (settings, db, logging, cli, Flask app)
+        8.2  Profile                       (Module A)
+        8.3  Job discovery                 (Module B)
+        8.4  Naukri job alerts
+        8.5  Job analysis and scoring      (Module C)
+        8.6  Shortlist                     (Module D)
+        8.7  Gmail and the daily email     (Module E)
+        8.8  Email commands                (Module F)
+        8.9  Browser automation: prepare   (Module G)
+        8.10 Approval and submission       (Module I)
+        8.11 Tracking, monitoring, recovery (Module H)
+        8.12 Dashboard, manual controls, scheduler
+  9.  Ollama and Qwen: what, why, and what Claude API would change
+  10. Safety and privacy features (summary list)
+  11. Scheduled tasks and daily timeline
+  12. Commands cheat sheet
+  13. Testing
+  14. How the project was built (the 8 phases)
+  15. Common questions and troubleshooting
+  16. Glossary
+
+
+================================================================================
+1. WHAT THE PROJECT DOES, IN ONE PAGE
+================================================================================
+
+Daily Job Hunter is a personal job-search assistant that runs on a Windows laptop. Every day it:
+
+  1. FINDS jobs: it reads the public job boards of about 60 companies (Greenhouse, Lever and Ashby
+     have free, official, public APIs). It also reads the Naukri job-alert emails already in your
+     Gmail. It never scrapes LinkedIn, Indeed or Naukri.com.
+  2. FILTERS them with clear rules: right job title, not too senior, located in India or remote for
+     India, not too old, and no more experience required than you have.
+  3. SCORES each job against your resume (0-100), in plain Python, with evidence for every point.
+     For example: "requires SQL -> MATCHED, resume line: '...SQL...'".
+  4. EMAILS you the best 3 new jobs at 09:00, each with an ID (JOB-017).
+  5. LISTENS to your replies. You answer the email with commands such as:
+         APPLY JOB-017      DETAILS JOB-017      SHOW REQUIREMENTS JOB-017
+         STATUS JOB-017     APPROVE JOB-017      HELP
+  6. PREPARES applications when you say APPLY. A real browser (Chromium, through Playwright) opens
+     the company's application form and fills in only what it knows for sure: your profile, your
+     resume, and the answers you wrote in answers.yaml. It STOPS BEFORE SUBMIT and emails you a review:
+     every field, the value used, where that value came from, screenshots, and what is still missing.
+  7. SUBMITS only after you reply APPROVE. It fills the form again, checks it matches exactly what you
+     approved, clicks Submit once, and then marks the job APPLIED only if it sees real proof, such as
+     a confirmation page or message.
+  8. TRACKS everything. Every status change is recorded in an audit trail (who, when, why). It watches
+     your inbox for employer confirmations, recovers from crashes and resends failed emails.
+  9. Has a DASHBOARD, a local website at http://127.0.0.1, protected by a password. It shows jobs,
+     scores, applications and logs, and has buttons to run tasks or approve applications.
+ 10. Runs AUTOMATICALLY via Windows Task Scheduler. Three tasks are installed:
+     - the daily search at 09:00;
+     - email commands every 15 minutes;
+     - monitoring every hour.
+     The dashboard and Flask server do not need to be running.
+
+A small LOCAL AI model (Qwen 2.5 3B, run by Ollama) is used only to WRITE descriptive text: a job
+summary, the main responsibilities, and how your experience relates to the job. It never decides a
+score, never decides whether to apply, and never fills forms. See section 9.
+
+
+================================================================================
+2. THE GOLDEN RULES (AND WHY THEY SHAPE EVERYTHING)
+================================================================================
+
+These rules came from the original project brief. Most design decisions exist to enforce them.
+
+  R1. No scraping of LinkedIn, Indeed or Naukri. Only official public job-board APIs, plus the
+      alert emails you already receive.
+  R2. Never fabricate job listings. Every job comes from a real API response or a real email.
+  R3. Never fabricate answers or claim qualifications that aren't in the resume. The form filler may
+      type a value only if it comes from your profile, your resume or your answers.yaml. There is no
+      "best guess" source anywhere in the code.
+  R4. Never bypass CAPTCHA, MFA or logins. If a site blocks automation, stop and send the link so you
+      can apply yourself. There is no code to solve or hide from these checks.
+      Exception: you allowed one thing on 27 Nov 2026. The app may enter EMAILED security codes, such
+      as the Greenhouse "enter the 8-character code we sent you" step. Visual CAPTCHAs and logins
+      still stop everything.
+  R5. Ask when information is unknown (salary, notice period, legal declarations). Such fields
+      become NEEDS_INPUT and are listed in the review email.
+  R6. Never submit without your explicit approval: the exact reply "APPROVE JOB-xxx", or the
+      dashboard button.
+  R7. Never mark APPLIED without verified evidence: a confirmation page, a confirmation message that
+      wasn't on the page before the click, or a verified employer email. If unsure, the status is
+      UNVERIFIED and the application is never automatically resubmitted, because that could create a
+      duplicate application.
+  R8. Secrets and personal data never go into Git. This covers .env, OAuth files, the resume, the
+      database and data/private/.
+  R9. No paid services or big architecture changes without asking. This is why the free local
+      Ollama model is used instead of the paid Claude API.
+  R10. Mock data is never presented as proof that a real integration works. Tests use fixtures;
+      live checks use the real Gmail and real job boards.
+
+The idea behind all of them is "fail closed". When in doubt, the app does less and asks you.
+
+
+================================================================================
+3. TECHNOLOGY USED, AND WHY EACH PIECE WAS CHOSEN
+================================================================================
+
+Python 3.13
+    Main language. Run it with .venv\Scripts\python. On this PC, the plain "py" launcher points to a
+    broken Python 3.15.
+
+Flask + Jinja2
+    The dashboard website and the email templates. Flask is small and easy to learn. Jinja
+    "autoescapes" HTML, so text from job postings can't inject code into emails or pages.
+
+waitress
+    The web server that runs Flask. The built-in Flask server is for development only. waitress is
+    production-grade and works on Windows; gunicorn doesn't.
+
+SQLite
+    The database, a single file: data/private/job_hunter.db. It needs no server, which is perfect for
+    a one-person app.
+
+SQLAlchemy (plain, not Flask-SQLAlchemy)
+    Database access through Python classes (an ORM). It is "plain" because scheduled tasks run
+    WITHOUT Flask, and Flask-SQLAlchemy needs a Flask app context.
+
+Alembic
+    Database migrations. When a table gains a column, a versioned migration script upgrades the
+    existing database instead of deleting it.
+
+Pydantic
+    Validation of profile.yaml, config.yaml, answers.yaml and the AI's JSON output. When something is
+    wrong, the error names the exact field. Setting extra="forbid" catches typos.
+
+click
+    The command-line interface: python -m app.cli <command>.
+
+httpx
+    HTTP client for the job-board APIs and for Ollama. It supports timeouts and retries.
+
+Google Gmail API (google-api-python-client, google-auth-oauthlib)
+    Sends the emails and reads your replies, using official OAuth with two permissions only:
+    gmail.send and gmail.readonly. The app cannot delete or change your mail.
+
+keyring
+    Keeps the Gmail refresh token in Windows Credential Manager, not in a plain file.
+
+Playwright (Chromium)
+    Browser automation for filling application forms. It is more reliable than Selenium for modern
+    JavaScript-heavy forms, and it has built-in waiting.
+
+pypdf
+    Extracts text from your resume PDF, locally.
+
+Ollama + qwen2.5:3b
+    A free local AI model. It only writes descriptive text (section 9).
+
+anthropic SDK
+    The Claude API provider. It is kept in the code but switched off (analysis.provider: ollama).
+
+pytest
+    Automated tests: 666 tests, all passing.
+
+Windows Task Scheduler (schtasks)
+    Runs the app every day without anything left open.
+
+
+================================================================================
+4. FOLDER LAYOUT
+================================================================================
+
+daily-job-hunter/
+  run.py                    Starts the dashboard (waitress on 127.0.0.1)
+  config.yaml               App behaviour, non-personal (committed)
+  .env                      Secrets: dashboard password hash, secret key, optional API key (NOT committed)
+  alembic.ini               Migration settings
+  requirements*.txt         Python packages
+  information.txt           This guide
+  README.md                 How to install and use
+  docs/ARCHITECTURE.md      Technical design notes
+  docs/PROJECT_PROGRESS.md  What was done in each phase, and known issues
+  config/
+    companies.yaml          The ~60 company job boards to search (platform + board token)
+    skills.yaml             Skills taxonomy: names, aliases, groups (used to read resumes and postings)
+    profile.example.yaml    Template profile with fictional data
+    answers.example.yaml    Template answers with fictional data
+  data/private/             EVERYTHING PERSONAL. Gitignored, never committed:
+    profile.yaml            Your real profile (name, location, skills, preferences, target roles)
+    answers.yaml            Your answers to application questions (salary, notice, eligibility...)
+    <resume>.pdf            Your resume: the source of truth
+    job_hunter.db           The SQLite database
+    gmail_client_secret.json  OAuth client from Google Cloud
+    screenshots/  outbox/  email_previews/  runs/  naukri_samples/
+  database/migrations/      Alembic migration scripts
+  app/
+    __init__.py  settings.py  db.py  logging_setup.py  cli.py  template_filters.py
+    models/                 Database tables
+    services/               ALL business logic (independent of Flask)
+      profile/  job_discovery/  ai_analysis/  shortlist.py  email/  commands/
+      applications/  tracking/  task_runner.py  scheduler.py  health.py
+    routes/                 Dashboard pages (thin: they call services)
+    templates/              HTML for the dashboard and the emails
+  logs/app.log              Rotating log file, with personal data redacted
+  tests/                    pytest suite + fixtures (fake job boards, demo forms, sample emails)
+
+Design rule: business logic lives in app/services/. The CLI (app/cli.py) and the dashboard
+(app/routes/) are thin wrappers around it, so the same code runs from either.
+
+
+================================================================================
+5. CONFIGURATION: .env, config.yaml, data/private
+================================================================================
+
+There are three kinds of settings, kept in three places:
+
+  What                          Where                          In Git?
+  ----------------------------  -----------------------------  -------
+  Secrets, machine settings     .env                           No
+  App behaviour (non-personal)  config.yaml                    Yes
+  Your personal data            data/private/*.yaml + resume   No
+
+Important config.yaml sections:
+
+  shortlist      daily_size (3), min_score (50): never email a job scoring below 50.
+  email          send_when_empty: on days with nothing new, send a short "nothing new" email.
+  gmail          The two scopes (send + readonly); the token stored in Windows Credential Manager.
+  commands       Read replies from the last 7 days; llm_suggestions for unclear replies.
+  discovery      Board file, max_posting_age_days (90), max_title_level (2: "Engineer II" OK,
+                 "III" too senior), role_aliases (extra titles that count as your target role).
+  analysis       provider: ollama | anthropic; use_llm; scoring weights; Ollama/Claude settings.
+  applications   answers_file, headless, max_per_run (3), submission_enabled (master switch),
+                 max_submit_attempts, submit_wait_seconds (60), fill_email_security_codes (true),
+                 security_code_wait_seconds (180).
+  tracking       Employer-email checking, stale timeouts (2 h, 6 h), outbox retries (5).
+  schedule       Task folder, daily_time 09:00, daily_use_llm (false), replies every 15 min,
+                 monitor every 60 min, max run time 120 min.
+  naukri_alerts  enabled, lookback_days (3).
+
+Settings are loaded once by app/settings.py into one typed Settings object. Every section is a
+Pydantic model, so a typo or wrong value stops the app with a clear message instead of failing
+later in a confusing way.
+
+
+================================================================================
+6. THE DATABASE: TABLES AND STATUSES
+================================================================================
+
+Tables (in app/models/):
+
+  candidate_profiles + skills, education, work_experience, projects, job_preferences,
+    target_roles, preferred_locations                         profile.py
+      Your profile, imported from profile.yaml. The DB is used at runtime; the YAML is how you edit it.
+  jobs                                                        job.py
+      Every discovered posting: source, company, title, URL, locations, salary, description, status.
+      Its number is the public ID: job id 17 -> "JOB-017".
+  job_analyses + analysis_evidence                            analysis.py
+      The score, its breakdown, the AI text, and one evidence row per check.
+  email_messages                                              email.py
+      Every email the app sent (digest, reply, review, result): status and Gmail thread.
+  inbound_messages, command_actions, application_requests     commands.py
+      Every reply you sent (even ignored ones), every command found and its outcome, and every APPLY
+      request in the queue.
+  applications                                                application.py
+      Each preparation/submission attempt: every field filled, its value and source, missing answers,
+      screenshots, the approval, submission evidence, and the confirmation text or number.
+  job_events                                                  events.py
+      Audit trail: one row per status change (from -> to, when, by which task, why).
+  execution_logs                                              execution_log.py
+      One row per task run: name, RUNNING/SUCCESS/FAILED, timings, a redacted error, process id.
+
+Job status, the life cycle of a job:
+
+  DISCOVERED -> SHORTLISTED -> EMAILED -> APPLICATION_REQUESTED -> IN_PROGRESS
+     -> AWAITING_APPROVAL -> APPLIED
+  The other end states are FAILED and MANUAL_ACTION_REQUIRED. MANUAL_ACTION_REQUIRED means you must
+  act: there is a CAPTCHA or login, or the result is unverified.
+
+Application status, one attempt:
+
+  NEEDS_INPUT            Required answers are missing; you were asked for them.
+  AWAITING_APPROVAL      Fully filled, stopped before Submit, review email sent.
+  APPROVED               You approved; waiting for the submitter.
+  SUBMITTING             The browser is submitting right now. A crash leaves this behind; the monitor
+                         handles it.
+  APPLIED                Submitted AND a confirmation was seen.
+  UNVERIFIED             Submit was clicked but no clear proof was seen. NEVER resubmitted.
+  SUPERSEDED             The form or answers changed after approval, so a new review is sent.
+  MANUAL_ACTION_REQUIRED CAPTCHA, login or no form: apply yourself.
+  FAILED                 Technical error (see the error column).
+
+Command outcomes: ACCEPTED, DUPLICATE, REJECTED, NEEDS_CLARIFICATION, INFO_SENT.
+Inbound email statuses: PROCESSED, REPLY_FAILED, NO_COMMAND, UNAUTHORISED, ERROR.
+Times are stored in UTC and shown in India time (Asia/Kolkata).
+
+
+================================================================================
+7. END-TO-END WALKTHROUGH: ONE JOB'S LIFE STORY
+================================================================================
+
+Here is a real example from this project: JOB-017, "Personalized Support Engineer 2" at Twilio,
+found on Greenhouse.
+
+09:00  Task Scheduler starts "daily-search", which runs: pythonw -m app.cli run-daily
+       run-daily is four steps in order. Each step is logged; one failing step doesn't hide the others.
+
+  Step 1: discover-jobs
+     - Loads config/companies.yaml. Twilio's board is: platform greenhouse, token "twilio".
+     - sources/greenhouse.py calls https://boards-api.greenhouse.io/v1/boards/twilio/jobs?content=true.
+       This is a public API, so no key is needed.
+     - Each job in the JSON is converted into the common JobPosting shape (posting.py).
+     - evaluation.py runs the rule chain, cheapest rule first, and records the first rule that fails:
+         title matches a target role? (matching.py)  -> "Support Engineer" alias -> yes
+         too senior? ("2" is level 2 <= max 2)       -> OK
+         location India / remote-for-India? (location.py) -> OK
+         posted within 90 days?                      -> OK
+         years required <= your maximum? (experience.py) -> OK
+     - repository.py stores it, avoiding duplicates: same source+id, same URL, or same company+title.
+       The job gets id 17, so it becomes JOB-017, with status DISCOVERED.
+     - A job that disappeared from a board that loaded fine is marked inactive (closed). If a board
+       fails to load, none of its jobs are closed.
+
+  Step 2: import-naukri-alerts
+     - Reads Naukri alert emails from the last 3 days (if any) and treats each job the same way.
+
+  Step 3: analyse-jobs --no-llm  (schedule.daily_use_llm is false, so no AI text in the morning)
+     - Extracts the requirements from the posting text: skills, years, degree. Each one quotes the
+       posting line it came from.
+     - Builds your facts from the resume PDF and profile. Each one quotes the resume line.
+     - Compares them: MATCHED / PARTIAL / MISSING / NOT_SPECIFIED, and computes the weighted score.
+     - Stores job_analyses + analysis_evidence.
+
+  Step 4: send-daily-digest
+     - shortlist.py picks up to 3 jobs: status DISCOVERED, active, never emailed, score >= 50.
+       They are ranked by score, then newest first.
+     - compose.py renders HTML + plain text. digest.py records the email as PENDING, sends it through
+       Gmail, then marks it SENT. The jobs become EMAILED.
+     - You receive "Daily Job Hunter - 3 New Opportunities - 28 Nov 2026".
+
+10:0x  You reply "DETAILS JOB-017".
+10:16  Task Scheduler starts "email-commands": pythonw -m app.cli run-replies
+       (it runs at :01, :16, :31 and :46 past each hour)
+     - inbox.py lists only emails FROM your address TO you from the last 7 days.
+     - It verifies the sender: the address must match, and Gmail must report DKIM/SPF pass, which
+       proves the email really came from your account.
+     - parsing.py strips the quoted digest. This matters: the quoted email contains example commands
+       like "APPLY JOB-001" that must never run. It then finds "DETAILS JOB-017".
+     - executor.py checks that JOB-017 exists, then builds the details: score, evidence, summary.
+     - service.py saves the audit rows, then replies in the same Gmail thread.
+
+If you reply "APPLY JOB-017":
+     - executor.py queues an ApplicationRequest, and the job becomes APPLICATION_REQUESTED.
+     - In the same run, "prepare-applications" starts Chromium (applications/service.py, browser.py):
+         open the form -> look for CAPTCHA/login/bot wall (blockers.py) -> find every field (detect.py)
+         -> work out what each field asks for (classify.py) -> decide each value from your profile,
+         resume or answers.yaml (planner.py, answers.py) -> fill, select, upload the resume -> read the
+         values back to check them -> take screenshots -> press Next/Continue only -> STOP at Submit.
+     - Result:
+         - AWAITING_APPROVAL: you get a review email listing all fields, values, sources and
+           screenshots.
+         - NEEDS_INPUT: the email lists the questions you must answer in answers.yaml.
+         - MANUAL_ACTION_REQUIRED: there was a CAPTCHA or login; the email has the link.
+
+If you then reply "APPROVE JOB-017" (the exact command, sent after the review email):
+     - approval.py checks the newest attempt is AWAITING_APPROVAL and that your reply came after the
+       review. The application becomes APPROVED.
+     - "submit-approved" (submit.py) saves SUBMITTING to the database FIRST, then opens the browser:
+         fill everything again -> compare with what you approved (compare_with_approved)
+            if anything differs -> CHANGED: nothing is clicked, and a new review is sent
+         -> the browser checks the form is valid -> click_submit clicks ONLY the approved button,
+            ONLY once
+         -> _wait_for_response waits for the page to settle (up to 60 s; real sites show spinners)
+         -> if the site asks for an emailed security code: read it from Gmail (security_codes.py),
+            enter it, click the approved button again
+         -> _judge decides:
+               visible CAPTCHA                        -> BLOCKED
+               error messages                         -> REJECTED
+               NEW confirmation text/URL              -> CONFIRMED  -> APPLIED
+               otherwise                              -> UNVERIFIED (never retried)
+     - You get a result email with the evidence.
+
+Every hour, "monitor" runs: pythonw -m app.cli monitor-applications
+     - For UNVERIFIED applications, it looks for a real employer confirmation email. If one is found,
+       the status changes to APPLIED with that email as evidence.
+     - Recovers crashed runs, re-queues interrupted preparations, and resends failed notification
+       emails.
+
+At any time, STATUS JOB-017, the dashboard, or "show-history JOB-017" shows the full history from
+job_events.
+
+
+================================================================================
+8. MODULE BY MODULE: EVERY .PY FILE EXPLAINED
+================================================================================
+
+------------------------------------------------------------------
+8.1 CORE
+------------------------------------------------------------------
+app/settings.py
+    Loads .env (secrets) and config.yaml (behaviour) into one typed Settings object. Each config
+    section is a Pydantic class (ShortlistSection, AnalysisSection, ApplicationsSection, ...). All
+    paths are made ABSOLUTE. Task Scheduler starts programs in C:\Windows\System32, so a relative
+    database path would quietly create a second, empty database there.
+
+app/db.py
+    Creates the SQLAlchemy engine and sessions. It turns on two SQLite settings:
+    - foreign_keys=ON, because SQLite doesn't enforce relationships by default;
+    - busy_timeout, because the scheduler and dashboard may touch the database at the same time.
+    session_scope() is a "with" block: it commits on success and rolls back on error. utcnow() gives
+    the UTC time.
+
+app/logging_setup.py
+    Rotating log files (logs/app.log). A RedactingFilter blanks out email addresses, phone numbers
+    and API keys in EVERY log line, so a careless log message can't leak personal data.
+
+app/cli.py  (about 1,080 lines)
+    Every runnable command, built with click. Task Scheduler runs these commands. Each command is
+    wrapped in record_execution(), which writes an execution_logs row (RUNNING -> SUCCESS/FAILED).
+    run-daily and run-replies chain several commands; one failing step doesn't hide the rest.
+    The full list is in section 12.
+
+app/__init__.py
+    The Flask "app factory" create_app(). It sets up login, CSRF protection and a strict Content
+    Security Policy, and registers the route blueprints. A fresh app is built per call so tests can
+    use temporary databases.
+
+run.py
+    Starts the dashboard with waitress, on 127.0.0.1 only, so other computers can't reach it.
+
+app/template_filters.py
+    Jinja helpers:
+    - localtime: shows UTC times in India time;
+    - safe_url: lets only http/https links into emails and pages, never javascript: links.
+
+------------------------------------------------------------------
+8.2 PROFILE (Module A) - app/services/profile/
+------------------------------------------------------------------
+schema.py
+    Pydantic rules for profile.yaml: personal info, education, experience, projects, skills, and
+    preferences (target roles, locations, experience range). It gives errors such as
+    "preferences.max_experience_years must be >= min_experience_years".
+loader.py
+    Reads and validates the YAML file and finds the resume file. Used by the validate-profile command.
+repository.py
+    upsert_profile() copies the validated profile into the database. It is idempotent: importing
+    twice gives the same rows. get_profile() reads it back.
+preferences.py
+    Lets the dashboard edit job preferences. It rewrites ONLY the "preferences:" block of profile.yaml
+    and keeps the rest of the file, including your comments, exactly as you wrote it. Before saving,
+    it validates the whole file and keeps a .bak copy. After saving, it re-reads the file (restoring
+    it if anything is wrong) and imports it.
+
+------------------------------------------------------------------
+8.3 JOB DISCOVERY (Module B) - app/services/job_discovery/
+------------------------------------------------------------------
+boards.py
+    Loads and validates config/companies.yaml (company name, platform, board token).
+http.py
+    The ONE HTTP client used for every job source:
+    - timeouts;
+    - a neutral User-Agent with no personal data;
+    - retries with growing waits for temporary errors (429 / 5xx);
+    - clear error types (SourceError, BoardNotFound).
+sources/base.py, greenhouse.py, lever.py, ashby.py
+    One small file per platform. Each calls that platform's official public API and converts its
+    JSON into JobPosting. A broken job entry is counted and skipped; it doesn't crash the run.
+posting.py
+    JobPosting and Salary: one common shape for a job, so everything downstream understands one
+    format.
+text.py
+    Turns HTML into plain text and parses dates, using only Python's standard library.
+matching.py
+    Title matching. A title is split into a set of words (tokens). A target role matches when all of
+    its "core" words appear in the job title. Level words such as Junior, Associate, I and II are
+    ignored for matching, but checked for seniority. role_aliases in config.yaml add titles that also
+    count, such as "Support Engineer" for "Technical Support Engineer".
+location.py
+    Is the job in India, remote for India/APAC/global, or only in another country? Remote jobs with
+    an unclear location are kept and flagged, not dropped.
+experience.py
+    Finds "3+ years of experience"-type requirements. It is lenient: with several requirements, the
+    smallest one is used, so a good job isn't dropped by mistake.
+evaluation.py
+    A pure rule chain (no network, no database): title -> seniority -> location -> age -> experience.
+    It records the first rule that failed as the reason a job was skipped.
+dedup.py
+    Builds the canonical URL (the same link written differently) and a company+title key.
+repository.py
+    upsert_posting() checks for duplicates at three levels:
+    1. the same posting again (source + id) -> refresh it;
+    2. the same URL -> refresh it;
+    3. the same company + title -> the same role re-posted.
+    deactivate_unseen() closes jobs that vanished from a board that loaded successfully. It also
+    upgrades a Naukri job to the company's own board when the same role appears there.
+service.py
+    DiscoveryService runs all boards one by one, with a polite pause between them. A failure on one
+    board is isolated so the rest still run, and it builds a report. ingest() is the shared entry
+    point that Naukri alerts also use.
+
+Why lenient filters? Wrongly dropping a good job is worse than keeping a weak one, and the scoring
+step filters by quality later.
+
+------------------------------------------------------------------
+8.4 NAUKRI JOB ALERTS - app/services/job_discovery/naukri_alerts.py
+------------------------------------------------------------------
+Naukri has no public API, and its terms forbid automated access, so the app NEVER visits
+Naukri.com. Instead it reads the job-alert EMAILS Naukri sends to your Gmail.
+
+  trusted_alert()   Uses an email only if the sender is @naukri.com AND Gmail says DKIM/DMARC passed,
+                    so a fake "alert" can't add jobs.
+  parse_alert()     Reads the HTML with Python's built-in HTMLParser. Each job card starts at its
+                    "job-listings-...-1-to-3-years-<id>" link. The card gives title, company,
+                    location, salary and experience range. Internship cards show a duration instead
+                    of a location, so the location is taken from the link (_places_from_slug).
+  Privacy           Links are stored WITHOUT their query part (uid/xid parameters identify you).
+  NaukriAlertImporter  Searches Gmail for "from:naukri.com newer_than:3d", parses the alerts, and
+                    sends the jobs through DiscoveryService.ingest(), so the SAME rules and scoring
+                    apply. It never closes a job just because an alert didn't list it.
+  Applying          You apply on Naukri yourself, because it needs your login. "APPLY JOB-0xx" on a
+                    Naukri job replies with the job's link and queues nothing. If the same role
+                    later appears on the company's own Greenhouse/Lever/Ashby board, the job switches
+                    to that version, which CAN be prepared automatically.
+
+------------------------------------------------------------------
+8.5 JOB ANALYSIS AND SCORING (Module C) - app/services/ai_analysis/
+------------------------------------------------------------------
+The key idea is HYBRID analysis: Python decides every fact and the score; the AI only writes text.
+
+Why? The first version let the local AI score jobs. On the first real job it invented a degree
+requirement and an experience requirement that weren't in the posting, said resume skills were
+missing when they weren't, and scored a strong match 40 instead of about 64. So the work was split
+by what each side is reliable at.
+
+resume.py
+    Extracts resume text with pypdf (locally). It removes name, email, phone and profile links before
+    any text goes to an AI ("data minimisation"). fingerprint() hashes the text so the app knows when
+    the resume changed.
+skills.py
+    The skills finder, driven by config/skills.yaml. Matching is whole-word, so "Git" doesn't match
+    inside "GitHub" by accident. It returns exact text positions, which become evidence. The SAME
+    finder is used on postings and on the resume, so both sides follow the same rules.
+requirements.py
+    Splits a posting into sections:
+    - requirements;
+    - preferred / nice-to-have;
+    - responsibilities;
+    - ignored (company blurb, benefits, legal).
+    It then extracts skills, years of experience and degree. Rule: a requirement exists only if the
+    posting LITERALLY contains it, and each one carries the exact line it came from.
+facts.py
+    Verified facts about YOU: skills from the resume (with the resume line), and years, degree,
+    locations and target roles from the profile.
+scoring.py
+    Compares each requirement with your facts:
+      MATCHED        you clearly have it
+      PARTIAL        related evidence, such as a similar skill, a small experience gap, or a related
+                     degree
+      MISSING        not found
+      NOT_SPECIFIED  the posting doesn't say, so it is left OUT of the score (never counted as
+                     MISSING)
+    The score is a weighted sum, with weights from config.yaml:
+      required skills 35, preferred skills 10, experience 20, education 10, location 10,
+      role alignment 15.
+    Unstated parts are removed and the rest are rescaled. "Coverage" reports how much was actually
+    checked. It also produces strengths, concerns and explanations.
+schema.py
+    What the AI may return: summary, responsibilities and "contextual similarities" (links between
+    your experience and the job). There are deliberately NO score fields, so the AI has no way to
+    change the score.
+prompts.py
+    Builds the AI prompt in a fixed order: rules, then your resume, then the job. The repeated part
+    comes first, so it can be cached. Text inside the job posting is "neutralised" so it can't act as
+    instructions to the AI (prompt-injection protection).
+grounding.py
+    Checks the AI's text against the sources. A claimed responsibility must be traceable to the
+    posting; a claimed similarity must be traceable to your resume. Anything not traceable is dropped
+    and reported. This catches a small model "hallucinating".
+base.py
+    The common interface every AI provider follows (Analyzer), with shared result and error types:
+    AnalysisRetryable (try later), AnalysisFailed, AnalysisRefused, ConfigurationError. The rest of
+    the app doesn't care which AI is used.
+ollama_client.py
+    Talks to the local Ollama server (section 9).
+claude_client.py
+    Talks to the Claude API. It is present but not used (section 9).
+providers.py
+    The only place that knows provider names. It builds the analyser chosen by analysis.provider.
+service.py
+    AnalysisService, for each job:
+    1. Python analysis + score, stored with every evidence row;
+    2. optionally, AI text, grounding-checked, then stored;
+    3. if the AI is down or slow, the score is STILL stored and the text is retried later.
+    Staleness: each analysis stores a hash of the resume, facts, scoring settings, skills file,
+    prompt and scoring version. If any of them changes, analyse-jobs automatically redoes the job.
+
+------------------------------------------------------------------
+8.6 SHORTLIST (Module D) - app/services/shortlist.py
+------------------------------------------------------------------
+select_shortlist() picks the day's best new jobs. It is deterministic and uses no AI.
+  Eligible: active, still DISCOVERED, never emailed, verified score >= min_score (50).
+  Ranked:   by score, then by newest posting.
+  Returns up to daily_size (3) jobs. Fewer, or none, is a valid answer; it never pads the list. It
+  also reports honest counts, such as how many jobs were below the threshold or not yet analysed.
+
+------------------------------------------------------------------
+8.7 GMAIL AND THE DAILY EMAIL (Module E) - app/services/email/
+------------------------------------------------------------------
+token_store.py
+    Saves the Gmail refresh token in Windows Credential Manager (keyring), or in a file if
+    configured. Access tokens are never stored; a fresh one is created on each run.
+gmail.py
+    The one-time OAuth sign-in (the gmail-auth command), loading credentials, and sending. Errors
+    become three clear types:
+    - GmailAuthError: sign in again;
+    - GmailSendError: the message was refused;
+    - GmailTemporaryError: try later.
+compose.py
+    Renders the HTML and plain-text templates (app/templates/email/) and builds the MIME email. The
+    HTML is autoescaped and links go through safe_url, because job text comes from the internet.
+digest.py
+    DailyDigestService, in an order that keeps the database consistent:
+      1. shortlist + render (nothing saved yet);
+      2. --dry-run: write preview files to data/private/email_previews and stop;
+      3. connect to Gmail (a login problem stops here, before anything is touched);
+      4. save the email as PENDING and the jobs as SHORTLISTED;
+      5. send, then mark the email SENT and the jobs EMAILED. On failure, mark the email FAILED and
+         return the jobs to DISCOVERED, so they go out tomorrow.
+    It marks Naukri jobs "From your Naukri alert".
+
+------------------------------------------------------------------
+8.8 EMAIL COMMANDS (Module F) - app/services/commands/
+------------------------------------------------------------------
+inbox.py
+    GmailInbox reads ONLY emails from your address to you from the last N days. It never browses the
+    rest of your inbox. verify_sender() requires the right address AND Gmail's authentication
+    results (DKIM/SPF), because a "From" header is easy to fake. It extracts the text from MIME
+    parts. It also has helpers to search and to fetch HTML, used for Naukri alerts, security codes
+    and employer emails.
+parsing.py
+    1. strip_quoted() removes everything you didn't type: the quoted digest, "On ... wrote:" blocks,
+       "> " lines and signatures. This is critical, because the quoted digest contains example
+       commands.
+    2. parse() finds commands: strict ones ("APPLY JOB-001, JOB-003") or clear sentences ("please
+       apply to job 3"). Anything ambiguous becomes "Unclear" and is NOT executed. APPROVE is accepted
+       ONLY as the exact command, never from a loose sentence.
+    Commands: APPLY, DETAILS, SHOW REQUIREMENTS, STATUS, APPROVE, UPDATE PROFILE, HELP.
+    Job IDs may be written JOB-001, job-1, JOB 7 or JOB001.
+executor.py
+    CommandExecutor checks each command against the database and acts on it:
+      APPLY              Queues an ApplicationRequest. It is refused if the job doesn't exist or is
+                         closed, and reported as DUPLICATE if already requested or applied. For a
+                         Naukri job, it replies with the link instead.
+      DETAILS            The full analysis: score, evidence, summary.
+      SHOW REQUIREMENTS  Every requirement and how you match it.
+      STATUS             The application history (from tracking/history.py).
+      APPROVE            Uses approval.py.
+      HELP / UPDATE PROFILE  Information replies.
+    It only touches the database (no Gmail, no AI), so every rule is easy to unit-test.
+suggest.py
+    For unclear replies, it suggests an exact command for you to send, such as "Did you mean: APPLY
+    JOB-001?". It first tries simple rules; if those can't decide, it can ask the local AI. A
+    suggestion is NEVER executed. Any job ID the AI mentions must literally appear in your text.
+service.py
+    ReplyProcessor handles each message:
+    - already processed, or sent by the app itself -> skip;
+    - sender not verified -> UNAUTHORISED: logged, ignored, no reply. Replying would send mail to a
+      forged address ("backscatter").
+    - no command found -> NO_COMMAND;
+    - otherwise: run the commands, SAVE the results, then reply in the same thread.
+    If the reply email fails, the status is REPLY_FAILED, and only the reply is retried next run. The
+    actions are never repeated.
+
+------------------------------------------------------------------
+8.9 BROWSER AUTOMATION: PREPARE (Module G) - app/services/applications/
+------------------------------------------------------------------
+answers.py
+    The AnswerBook: the ONLY values the form filler may type, each with its source:
+      profile facts   from data/private/profile.yaml (checked against the resume)
+      your answers    from data/private/answers.yaml (salary, notice period, eligibility, "how did
+                      you hear", custom answers for specific questions)
+    There is no "default" or "guess" source. Examples: city = first part of your location
+    ("Gurugram"), country = last part ("India").
+classify.py
+    Works out what a form field asks for from its label, and its category:
+      PROFILE      a fact from your profile or resume: filled automatically
+      ANSWERS      only you can state it: filled only from answers.yaml, otherwise you are asked
+      CONSENT      declarations, legal statements, terms: never ticked without your approval
+      EEO          optional diversity questions: left to you
+      UNKNOWN      not recognised: left blank if optional, NEEDS_INPUT if required
+    Consent and EEO rules are checked before name-like rules. Rules such as "current company" only
+    match short labels, so long legal questions aren't mistaken for them.
+detect.py
+    JavaScript that runs inside the page to list every form control: its label (found the way screen
+    readers find it), whether it is required, and its options. It tags each control so later actions
+    hit exactly that element. It skips invisible "honeypot" fields that are traps for bots.
+planner.py
+    A pure function (no browser) that decides, for each field, the action (FILL / SELECT / UPLOAD /
+    leave blank / NEEDS_INPUT), the value, the source and the reason. Dropdown options must match
+    strictly. A location "hint" may choose the fuller form of the SAME city (for example
+    "Gurugram, Haryana"), but never a different city.
+blockers.py
+    Finds things the app must NOT get past: a visible CAPTCHA, a password login, or a bot wall. If
+    found, the app stops and you get the link. An invisible reCAPTCHA is only noted.
+browser.py  (the largest service file, about 650 lines)
+    ApplicationBrowser drives Chromium through Playwright.
+    prepare(): open the page, check for blockers, detect and plan the fields, then fill, select and
+    upload. It reads every value back to confirm it, takes screenshots, and clicks only
+    Next/Continue-type buttons. click_navigation refuses anything that looks like Submit. It STOPS
+    before Submit.
+    It also handles tricky dropdowns (_choose_combobox) and keeps the browser on the job site
+    (navigation guard).
+    The submit() part is described in 8.10.
+service.py
+    ApplicationPreparer takes the queued APPLY requests (up to max_per_run = 3), sets the job to
+    IN_PROGRESS and runs prepare(). It saves an Application row with every field, value, source and
+    screenshot, sets the job status, and sends the review email. It also re-tries jobs that were
+    NEEDS_INPUT once you have added the missing answers.
+
+------------------------------------------------------------------
+8.10 APPROVAL AND SUBMISSION (Module I)
+------------------------------------------------------------------
+approval.py
+    approve() holds the rules shared by the email command and the dashboard button:
+      by email      The newest attempt must be AWAITING_APPROVAL, its review email must have been
+                    delivered, and your APPROVE reply must have come AFTER it.
+      by dashboard  It must be the exact attempt id you were shown, so a newer attempt can't be
+                    approved without you seeing it.
+    Approval never submits by itself. It only sets the application to APPROVED.
+submit.py
+    ApplicationSubmitter takes the APPROVED applications. It saves SUBMITTING first; this is the
+    crash guard, because only APPROVED rows are ever picked up, so a crash can't cause a second
+    submission. It then calls browser.submit(), records the outcome and emails you the result.
+browser.py: submit()
+    1. Fill the form again; the declarations you approved are ticked.
+    2. compare_with_approved(): any difference -> CHANGED. Nothing is clicked; the application is
+       marked SUPERSEDED and a new review is sent.
+    3. The browser checks the form is valid (checkValidity).
+    4. click_submit(): only the button label you approved, only once (a guard raises an error on a
+       second click).
+    5. _wait_for_response(): wait up to submit_wait_seconds (60) until the page navigates, shows a
+       new message, or the button returns to normal.
+    6. Security-code step: if a "we emailed you a code" prompt appears AFTER the click,
+       SecurityCodeReader gets the code from Gmail, _enter_code types it (one box or one box per
+       character, read back exactly), and the same approved button is clicked again.
+    7. _judge(): decides the outcome (table below). The confirmation evidence must be NEW. Many job
+       pages already say "Thank you for your interest" before you apply, and that must not count.
+
+    Outcome     Clicked?  Result                                         Retried?
+    ----------  --------  ---------------------------------------------  ---------------------------
+    CONFIRMED   yes       APPLIED, confirmation saved, request COMPLETED  no
+    UNVERIFIED  yes       job MANUAL_ACTION_REQUIRED, you check           NEVER (duplicate risk)
+    REJECTED    yes       FAILED, with the page's error messages          no
+    BLOCKED     maybe     MANUAL_ACTION_REQUIRED (CAPTCHA, or no code)    no
+    CHANGED     no        SUPERSEDED, new review                          via the new review
+    FAILED      no        stays APPROVED                                  up to 3 attempts
+    DRY_RUN_OK  no        test mode: everything checked, nothing clicked  -
+
+------------------------------------------------------------------
+8.11 TRACKING, MONITORING, RECOVERY (Module H) - app/models/events.py, app/services/tracking/
+------------------------------------------------------------------
+models/events.py: the audit trail
+    JobEvent rows are written AUTOMATICALLY by an "after_flush" hook on the database session. Every
+    status change of a job or application, from any module, is recorded with from, to, time, actor
+    and reason. Nothing can be forgotten, and the event is saved or rolled back together with the
+    change itself.
+    - actor: the running task, set by record_execution() through a context variable;
+    - reason: given through set_status(obj, status, reason).
+tracking/history.py
+    job_history(): one job's complete story (events, attempts, evidence). It is shared by STATUS,
+    show-history and the dashboard.
+tracking/monitor.py
+    ApplicationMonitor (monitor-applications, every hour):
+      1. Task runs still RUNNING after 6 h -> FAILED (they crashed).
+      2. SUBMITTING with no change for 2 h -> UNVERIFIED, job MANUAL_ACTION_REQUIRED, never retried.
+      3. A preparation stuck IN_PROGRESS for 2 h -> queued again.
+      4. Employer confirmations for UNVERIFIED applications, found by match_confirmation(). ALL of
+         these must hold:
+         - received after submitted_at;
+         - from the company's domain or a known applicant-tracking system;
+         - DKIM/DMARC pass;
+         - names the company;
+         - contains a "we received your application" phrase;
+         - names the job title, if several applications at that company are waiting.
+         If they all hold, the status becomes APPLIED, with the email as evidence.
+      5. Retry the outbox.
+    recover_now() is used right after you press Stop on the dashboard.
+tracking/outbox.py
+    If a review or result email fails to send, the message is saved in data/private/outbox and retried
+    later (up to 5 times). The digest and command replies don't use it, because they have their own
+    duplicate-free retries.
+tracking/manual.py
+    record_manual_application(): when you applied by hand, or saw the confirmation yourself, record
+    it with your evidence. The app never marks APPLIED on its own without evidence.
+tracking/security_codes.py
+    SecurityCodeReader / extract_code(). It polls Gmail for "security code" / "verification code"
+    emails received after the click. An email is accepted only if all of these hold:
+    - it is newer than the click;
+    - it is from the company or applicant-tracking domain;
+    - DKIM/DMARC pass;
+    - it names the company;
+    - a 6-10 character code containing a digit follows the words "security/verification code".
+
+------------------------------------------------------------------
+8.12 DASHBOARD, MANUAL CONTROLS, SCHEDULER
+------------------------------------------------------------------
+routes/auth.py
+    Single-user login. Only a salted HASH of the password is stored in .env (set-dashboard-password).
+    If no hash is set, login is impossible: the dashboard fails CLOSED.
+routes/dashboard.py
+    Pages:
+    - overview: counts, recent runs, schedule state;
+    - profile + editable job preferences;
+    - configuration: what is set or missing, never showing secret values;
+    - logs and history.
+routes/jobs.py
+    The job list and job detail pages, with the score, evidence and AI text.
+routes/applications.py
+    Application list and detail: fields, sources, screenshots, history. It has the Approve button,
+    which goes through approval.approve(via="dashboard").
+routes/control.py
+    Start/Stop buttons for tasks. These are POST requests protected by CSRF. Only tasks in the
+    allow-list (task_runner.TASKS) can be started.
+services/task_runner.py
+    TaskRunner starts the SAME CLI command the scheduler runs, as a separate child process. A child
+    process is used so the page stays responsive, the run continues if you close the page, and
+    "Stop" can end the whole process tree, including Chromium. Guards:
+    - only one browser/AI task at a time, including runs started by Task Scheduler (seen as RUNNING in
+      execution_logs);
+    - a process id is trusted only together with its recorded start time, because Windows reuses
+      process ids.
+    Tasks: daily, discover, analyse, analyse_llm, digest, replies, prepare, submit, monitor.
+services/scheduler.py
+    Installs the three Windows Task Scheduler tasks from XML through schtasks. Settings used:
+    - InteractiveToken: runs as you while you're signed in, with no stored password; this is also how
+      Credential Manager can be reached;
+    - StartWhenAvailable: catches up after sleep;
+    - IgnoreNew: no overlapping runs;
+    - a time limit;
+    - pythonw.exe: no console window pops up.
+    Commands: schedule-tasks (status), --install, --uninstall, --show-xml, --run <task>.
+services/health.py
+    Configuration checks (profile, resume, Gmail token, Ollama, password...), shared by check-config
+    and the dashboard. It reports only "set" or "not set" for secrets.
+
+
+================================================================================
+9. OLLAMA AND QWEN: WHAT, WHY, AND WHAT CLAUDE API WOULD CHANGE
+================================================================================
+
+9.1 What is Ollama?
+    Ollama is a free program that runs AI language models ON YOUR OWN COMPUTER. Once installed, it
+    runs in the background and offers a small web API at http://127.0.0.1:11434. That address is
+    reachable only from this laptop.
+    The model used is qwen2.5:3b (Qwen 2.5, 3 billion parameters, by Alibaba). It is small enough for
+    this laptop, which has 7.4 GB RAM and no GPU. With a 12K-token context it uses about 2.4 GB of
+    RAM.
+
+9.2 What does it do in this project? Only two things, both "writing" jobs:
+
+    (a) Descriptive text for each job (analyse-jobs without --no-llm):
+          - a short summary of the job;
+          - its main responsibilities;
+          - "contextual similarities": how your experience relates to the job.
+        Every claim is grounding-checked (grounding.py). Anything not traceable to the posting or
+        your resume is thrown away.
+    (b) Suggestions for unclear email replies (commands/suggest.py), for example "Did you mean:
+        APPLY JOB-003?". A suggestion is never executed. You must send the exact command yourself.
+
+    It does NOT:
+    - find or filter jobs;
+    - compute or change scores (its output format has no score fields);
+    - decide what to apply to;
+    - fill any form field;
+    - approve or submit anything.
+    All of that is plain, testable Python.
+
+9.3 How it is called (ollama_client.py)
+    - POST /api/chat with "format" set to a JSON schema, so the model can only produce JSON of exactly
+      the right shape ("grammar-constrained decoding"). The answer is validated with Pydantic anyway.
+    - temperature 0 and seed 42, so the same input gives the same output.
+    - num_ctx 12288. Ollama silently cuts off the START of prompts that are too long, so the context is
+      set explicitly and the prompt size is checked before sending.
+    - keep_alive 10m keeps the model loaded between jobs so the shared part of the prompt (rules +
+      resume) is reused.
+    - A long timeout (900 s), because on a CPU-only laptop one job can take minutes.
+    - The resume is minimised first (no name, email, phone or links).
+
+9.4 Does Ollama need to be running?
+    No. The 09:00 run uses daily_use_llm: false, so jobs get scores only. That takes seconds and needs
+    no Ollama, and the daily email works without it. If Ollama is off when AI text is requested, the
+    verified score is still stored and the text is retried on a later run. Suggestions fall back to
+    the simple rule-based version.
+    To get the AI text, start Ollama and use the dashboard's "Score + AI summaries" or analyse-jobs.
+    Important: only about 1 GB of RAM is free while the model is loaded, so the browser (Playwright)
+    and the AI must not run at the same time. The task runner enforces this: only one "exclusive"
+    task runs at a time.
+
+9.5 Why Ollama instead of the Claude API?
+    - It's FREE. The project rule says no paid services without approval. On 27 Nov 2026 the free
+      local model was chosen over the paid Claude API.
+    - PRIVACY. The resume text never leaves the laptop. With Claude, the (minimised) resume and the
+      postings would be sent to Anthropic's servers.
+    - No API key to manage or leak, and no bill.
+    - Because of the hybrid design, the AI's quality matters much less. The important decisions are
+      made by Python. A weaker model can only produce weaker descriptive text, and grounding removes
+      its mistakes.
+
+9.6 What would be different with the Claude API?
+    The code is ready for it: claude_client.py exists, and switching is one line in config.yaml
+    (analysis.provider: anthropic), plus ANTHROPIC_API_KEY in .env. The configured model is
+    claude-haiku-5-5. Differences:
+
+    Aspect          Ollama (current)                         Claude API
+    --------------  ---------------------------------------  -----------------------------------------
+    Cost            Free                                     Paid per token. config.yaml estimates
+                                                             $0.10 input / $0.50 output per million
+                                                             tokens for Haiku, so about a fraction of
+                                                             a cent per job (check the Anthropic
+                                                             Console for real prices).
+    Speed           Minutes per job (CPU only)               Seconds per job
+    Quality         Small 3B model: sometimes vague or       Much stronger: better summaries, fewer
+                    wrong; grounding drops bad claims        mistakes, better at following rules
+    Privacy         Everything stays on the laptop           Minimised resume + postings are sent to
+                                                             Anthropic over the internet
+    RAM             About 2.4 GB; can't run with the         Almost none locally, so the browser and
+                    browser at the same time                 the AI could run together
+    Daily email     AI text is off in the morning            AI summaries could be in every daily email
+                    (daily_use_llm: false) to stay fast      (daily_use_llm: true)
+    Internet        Not needed for the AI                    Needed, plus a valid API key
+    Failure modes   Ollama not running, out of memory,       Network errors, rate limits, billing
+                    timeouts                                 limits, refusals (handled in
+                                                             claude_client.py)
+    Setup           Install Ollama + pull the model          Create an Anthropic account, add the key
+                                                             to .env
+
+    What would NOT change:
+    - Python would still compute every score and every MATCHED/MISSING decision.
+    - The AI would still have no score fields.
+    - Grounding would still check its text.
+    - The rest of the app would work exactly the same.
+    This is the benefit of the shared Analyzer interface in base.py: the provider is a plug-in.
+    Claude-specific features already prepared:
+    - structured JSON output;
+    - prompt layout designed for prompt caching (the repeated rules + resume part comes first, so it
+      costs less on later jobs);
+    - cost estimates;
+    - max_jobs_per_run (25) as a cost guard.
+
+
+================================================================================
+10. SAFETY AND PRIVACY FEATURES (SUMMARY LIST)
+================================================================================
+
+Job data and AI
+  - Official public APIs and your own emails only. Nothing is scraped.
+  - Every requirement and score has quoted evidence. "Not specified" is never treated as "missing".
+  - The AI can't affect scores. Its text is grounding-checked, and posting text is neutralised
+    against prompt injection.
+
+Email commands
+  - Commands are accepted only from YOUR verified address (Gmail DKIM/SPF results). Forged emails
+    are ignored with no reply.
+  - Quoted text is removed, so example commands in the digest never run. APPROVE must be exact.
+
+Applications
+  - The form filler types only profile, resume and answers.yaml values. Unknown values become
+    NEEDS_INPUT.
+  - It never ticks declarations without approval, never fills hidden honeypot fields, and never gets
+    past a CAPTCHA or login.
+  - Submission happens only after APPROVE. The form is re-filled and compared first, Submit is
+    clicked once, the outcome needs NEW evidence, an UNVERIFIED result is never retried, and
+    SUBMITTING is saved before the click.
+
+Secrets and personal data
+  - Gmail scopes are send + read-only. The token is in Windows Credential Manager.
+  - The dashboard listens on 127.0.0.1 only, with a hashed password, CSRF protection and a strict
+    CSP. With no password set, login is impossible.
+  - Logs redact emails, phone numbers and API keys.
+  - Naukri tracking parameters are removed from stored links.
+  - All personal files are under data/private/ and gitignored. Staged files are checked for personal
+    answers before every commit.
+
+
+================================================================================
+11. SCHEDULED TASKS AND DAILY TIMELINE
+================================================================================
+
+Task Scheduler Library > DailyJobHunter:
+
+  daily-search    09:00 every day      run-daily             discover -> Naukri alerts -> score -> email
+  email-commands  every 15 minutes     run-replies           your replies -> prepare -> submit approved
+                  (runs at :01, :16, :31, :46)
+  monitor         every hour           monitor-applications  confirmations, recovery, outbox
+
+All three run as you while you're signed in, without a console window. They do not need the
+dashboard or Flask. If the laptop was asleep at 09:00, the run starts when it wakes up.
+
+Reply timing: a reply is picked up by the next email-commands run, so you get an answer within
+about 15 minutes. To get it sooner, press "Process email replies" on the dashboard, or run:
+schedule-tasks --run email-commands.
+
+
+================================================================================
+12. COMMANDS CHEAT SHEET   (.venv\Scripts\python -m app.cli <command>)
+================================================================================
+
+Setup
+  init-db                     Create/upgrade the database (Alembic migrations)
+  validate-profile            Check data/private/profile.yaml
+  import-profile              Load the profile into the database
+  show-profile                Print what's stored
+  gmail-auth                  One-time Google sign-in
+  gmail-check                 Check the Gmail connection
+  send-test-email             Send yourself a test email
+  set-dashboard-password      Store a hashed dashboard password in .env
+  generate-secret-key         Create the Flask secret key
+  check-config                What's configured and what's missing
+
+Jobs
+  discover-jobs [--dry-run]   Search all boards
+  import-naukri-alerts        Jobs from Naukri alert emails
+  list-jobs                   Show stored jobs
+  analyse-jobs [--no-llm] [--force]   Score jobs (+ AI text unless --no-llm)
+  show-analysis JOB-017       The score with all its evidence
+  check-consistency           Sanity checks on stored analyses
+  send-daily-digest [--dry-run]   Send (or preview) the daily email
+
+Replies and applications
+  process-replies [--dry-run] Read and act on your emailed commands
+  show-commands               Recent commands and their outcomes
+  try-form <url>              Test the form filler on a page (no submit)
+  prepare-applications        Fill forms for APPLY requests; stops before Submit
+  submit-approved [--dry-run] Submit approved applications (verified)
+  monitor-applications        Confirmations, recovery, outbox
+  show-history JOB-017        Full history of a job
+  record-manual-application   Record an application you made yourself, with evidence
+
+Combined / scheduling
+  run-daily                   What runs at 09:00
+  run-replies                 What runs every 15 minutes
+  schedule-tasks              Show the three tasks' status
+  schedule-tasks --install | --uninstall | --show-xml | --run daily-search|email-commands|monitor
+
+Dashboard: .venv\Scripts\python run.py, then open http://127.0.0.1:<port> and log in.
+
+Email commands (reply to any app email):
+  APPLY JOB-001 [, JOB-003]   DETAILS JOB-002   SHOW REQUIREMENTS JOB-001
+  STATUS JOB-012              APPROVE JOB-001   UPDATE PROFILE   HELP
+
+
+================================================================================
+13. TESTING
+================================================================================
+
+Run:  .venv\Scripts\python -m pytest        (666 tests, all passing)
+
+  - Pure logic (rules, parsing, scoring, planning) is tested directly, with no network.
+  - Fixtures in tests/fixtures/ include fake job-board JSON, local demo application forms (with
+    CAPTCHA, honeypot, slow-submit and security-code variants), and a fictional Naukri alert.
+  - Several tests reproduce bugs found on REAL postings and real forms, such as an invented
+    requirement, a premature "unverified" verdict, a wrong city and a wrong country.
+  - tests/test_end_to_end.py runs the full journey: fake boards -> discovery -> scoring -> digest ->
+    APPLY reply -> REAL Chromium on a local demo form -> review -> APPROVE reply -> verified
+    submission -> result email -> monitoring -> the full audit trail. Only Gmail and the job boards
+    are faked.
+  - Following rule R10, a passing test is never presented as proof that the real Gmail or a real
+    site works. Those were checked live separately.
+
+
+================================================================================
+14. HOW THE PROJECT WAS BUILT (THE 8 PHASES)
+================================================================================
+
+Each phase was built, explained, tested, documented and committed separately.
+
+  Phase 1   ed1cb17  Foundation: settings, database, logging, CLI, Flask login, profile import
+  Phase 2   1113e3e  Job discovery from Greenhouse/Lever/Ashby public APIs (about 60 boards)
+  Phase 3   fb1fba9  Hybrid analysis: Python-verified scores + local Qwen text with grounding
+  Phase 4   8f1b5c0  Gmail OAuth + the daily digest email
+  Phase 5   99e2e22  Email commands: read, verify, parse, act, reply, audit
+  Phase 6a  d7256da  Browser automation: prepare + review, NO submission
+  Phase 6b  b016360  APPROVE + verified submission
+  Phase 7   fd264ad  Audit trail, monitoring, crash recovery, outbox, STATUS, history
+  Phase 8   8a6be5d  Dashboard controls, Task Scheduler, end-to-end test
+  After     e1f0355  Emailed security codes (with your permission), city/country fixes
+  After     a787b5a  Jobs from Naukri job-alert emails
+
+Lessons learned along the way:
+  - Audit filters against REAL data. Fixture tests passed, but real postings exposed over-matching
+    aliases and missing countries.
+  - Small local models invent facts. That is why the AI only writes text and Python decides.
+  - Real sites are slow after Submit, which is why the app waits for the page to settle before
+    judging.
+  - Labels are ambiguous. "Employment agreements" was once read as "current company", so rules were
+    anchored to short labels.
+
+
+================================================================================
+15. COMMON QUESTIONS AND TROUBLESHOOTING
+================================================================================
+
+Q: I replied but got no answer.
+   Replies are read every 15 minutes (:01/:16/:31/:46). Check that your reply really appears in
+   Gmail's Sent folder: the app can only read what is in Gmail. Check the dashboard Logs page or
+   show-commands. To process immediately, press "Process email replies".
+
+Q: Do I need the dashboard or Ollama running for the 09:00 email?
+   No. Task Scheduler runs the CLI directly. Ollama is optional (section 9.4). The laptop must be on,
+   you must be signed in, and it needs internet.
+
+Q: An application says NEEDS_INPUT.
+   The review email lists the questions. Add the answers to data/private/answers.yaml (not to the
+   .example file), then reply APPLY again or wait for the next run.
+
+Q: An application says UNVERIFIED.
+   Submit was clicked but no proof was seen. Check your inbox. The monitor may find the employer's
+   confirmation by itself. If you've seen proof, use record-manual-application. It is never
+   resubmitted automatically.
+
+Q: MANUAL_ACTION_REQUIRED?
+   There was a CAPTCHA, login, bot wall or unclear result. Use the link in the email to apply
+   yourself.
+
+Q: Gmail errors ("not signed in", "token expired")?
+   Run gmail-auth again.
+
+Q: Odd characters in the console?
+   Set PYTHONIOENCODING=utf-8 before running CLI commands.
+
+Q: How do I add a company?
+   Add its platform and board token to config/companies.yaml. The token is the name in the board's
+   URL, for example boards.greenhouse.io/<token>.
+
+Q: How do I change my target roles or locations?
+   Use the dashboard's Preferences page, or edit profile.yaml and run import-profile.
+
+
+================================================================================
+16. GLOSSARY
+================================================================================
+
+  API             An official way for programs to fetch data (here, job boards' public JSON).
+  ATS             Applicant Tracking System (Greenhouse, Lever, Ashby, Workday...).
+  OAuth           Google's secure sign-in for apps. The app gets a token, never your password.
+  Scope           A permission an OAuth token has (here: send mail, read mail).
+  DKIM/SPF/DMARC  Email authentication checks that prove an email really came from the claimed
+                  domain.
+  ORM             Object-Relational Mapping: database rows used as Python objects (SQLAlchemy).
+  Migration       A versioned script that changes the database structure (Alembic).
+  Playwright      A library that controls a real browser from Python.
+  Headless        The browser runs without a visible window.
+  Honeypot        A hidden form field meant to catch bots. Real users never fill it, so the app
+                  doesn't either.
+  CSRF            A web attack where another site makes your browser submit a form; tokens prevent
+                  it.
+  CSP             Content Security Policy: tells the browser which scripts and styles a page may
+                  load.
+  Grounding       Checking that AI text is backed by the source documents.
+  Hallucination   When an AI states something that isn't true or isn't in its sources.
+  LLM             Large Language Model (Qwen, Claude).
+  Ollama          A free program that runs LLMs locally on your computer.
+  Idempotent      Running it twice gives the same result as running it once.
+  Fail closed     When unsure or misconfigured, refuse rather than allow.
+  Audit trail     A permanent record of every change: who, what, when, why.
+
+================================================================================
+End of guide.
+================================================================================
