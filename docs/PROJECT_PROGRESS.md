@@ -201,6 +201,15 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
       searches); 666 tests passing
 - [ ] (!) User: create Naukri job alerts for the current target roles, sent to this Gmail address
 
+## Near-real-time email commands (2026-11-28)
+- [x] `watch-replies [--once]` + always-on `email-watch` task (starts at sign-in, no time limit, restarted on
+      failure): checks Gmail every `commands.watch_every_seconds` (20) and starts `email-commands` at once
+- [x] Command handling unchanged: the watcher shares `known_message_ids()` with the reply processor and only
+      triggers the existing run; one run per reply; waits while a reply run is going; backs off on errors
+- [x] 15-minute schedule kept as a safety net; switch off with `schedule.instant_replies: false`
+- [x] Live `watch-replies --once` against Gmail: connected, no unhandled replies; 673 tests passing
+- [x] Installed by the user; email-watch task running
+
 ## Known issues / notes
 - Discovery only sees companies listed in `config/companies.yaml`. Coverage grows by adding boards.
 - Title matching is deliberately lenient (e.g. "Forward Deployed Engineer, Industry Solutions"

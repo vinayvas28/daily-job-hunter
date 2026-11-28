@@ -41,6 +41,15 @@ logger = logging.getLogger(__name__)
 ReplySender = Callable  # (MimeMessage, thread_id) -> SentMessage
 
 
+def known_message_ids(session_factory: sessionmaker[Session]) -> set[str]:
+    """Gmail ids that need no processing: replies already handled, and emails this app sent.
+    Shared with the reply watcher, so both agree on what counts as a new reply."""
+    with session_scope(session_factory) as s:
+        known = set(s.scalars(select(InboundMessage.gmail_message_id)))
+        known |= {m for m in s.scalars(select(EmailMessage.gmail_message_id)) if m}
+    return known
+
+
 @dataclass
 class ProcessReport:
     listed: int = 0
@@ -79,9 +88,7 @@ class ReplyProcessor:
 
         ids = self.inbox.list_candidates(authorised, cfg.lookback_days, cfg.max_messages_per_run)
         report.listed = len(ids)
-        with session_scope(self.session_factory) as s:
-            known = set(s.scalars(select(InboundMessage.gmail_message_id)))
-            known |= {m for m in s.scalars(select(EmailMessage.gmail_message_id)) if m}
+        known = known_message_ids(self.session_factory)
         # Oldest first, so instructions are applied in the order you sent them.
         for gmail_id in reversed(ids):
             if gmail_id in known:

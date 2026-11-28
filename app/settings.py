@@ -92,6 +92,7 @@ class CommandsSection(BaseModel):
     max_messages_per_run: int = Field(default=25, ge=1, le=200)
     llm_suggestions: bool = True       # ask the language model "did you mean ...?" for unclear text (never executed)
     llm_timeout_seconds: float = Field(default=300, gt=0, le=1800)
+    watch_every_seconds: int = Field(default=20, ge=10, le=600)  # reply watcher: how often to look for a new reply
 
 
 class NaukriAlertsSection(BaseModel):
@@ -248,6 +249,7 @@ class ScheduleSection(BaseModel):
     daily_time: str = Field(default="09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     daily_use_llm: bool = False        # local AI text is slow here; scores alone are enough for the email
     replies_every_minutes: int = Field(default=15, ge=5, le=720)
+    instant_replies: bool = True       # also install the email-watch task (acts on a reply within ~20 s)
     monitor_every_minutes: int = Field(default=60, ge=15, le=1440)
     max_run_minutes: int = Field(default=120, ge=10, le=720)  # Task Scheduler stops a run after this
 

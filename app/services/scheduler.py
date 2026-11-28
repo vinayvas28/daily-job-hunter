@@ -1,11 +1,13 @@
 """Windows Task Scheduler integration (Phase 8).
 
-Three independent tasks, each one CLI command (the brief: "separate execution commands ...
+Independent tasks, each one CLI command (the brief: "separate execution commands ...
 independently runnable", and no reliance on Flask or an open terminal):
 
   daily-search    run-daily             every day at schedule.daily_time (09:00 IST)
-  email-commands  run-replies           every schedule.replies_every_minutes
+  email-commands  run-replies           every schedule.replies_every_minutes (safety net)
   monitor         monitor-applications  every schedule.monitor_every_minutes
+  email-watch     watch-replies         from sign-in, always on (schedule.instant_replies): starts
+                                        email-commands within seconds of a new reply
 
 Why Task Scheduler XML via schtasks.exe? One file sets everything at once: catch up after
 sleep (StartWhenAvailable), never overlap (IgnoreNew), a run time limit, no console window
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -37,6 +40,7 @@ class TaskSpec:
     daily_at: str | None = None          # "HH:MM"
     every_minutes: int | None = None
     needs_network: bool = True
+    at_logon: bool = False               # long-running: starts at sign-in, no time limit, restarted on failure
 
 
 @dataclass
@@ -58,6 +62,9 @@ def task_specs(settings: Settings) -> list[TaskSpec]:
                  "submit approved ones (re-checked first).", every_minutes=s.replies_every_minutes),
         TaskSpec("monitor", "monitor-applications", "Application status monitoring and error recovery.",
                  every_minutes=s.monitor_every_minutes, needs_network=False),
+        *([TaskSpec("email-watch", "watch-replies", "Notice a new emailed command within seconds and start "
+                    "email-commands right away.", at_logon=True, needs_network=False)]
+          if s.instant_replies else []),
     ]
 
 
@@ -72,7 +79,15 @@ def pythonw(settings: Settings) -> Path:
 
 def task_xml(settings: Settings, spec: TaskSpec, today: datetime) -> str:
     s = settings.app_config.schedule
-    if spec.daily_at:
+    limit = f"PT{s.max_run_minutes}M"
+    restart = ""
+    if spec.at_logon:
+        # Starts when you sign in (install also starts it once); runs until you sign out.
+        user = "\\".join(p for p in (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", "")) if p)
+        trigger = f"<LogonTrigger><Enabled>true</Enabled><UserId>{escape(user)}</UserId></LogonTrigger>"
+        limit = "PT0S"  # no time limit
+        restart = "<RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>"
+    elif spec.daily_at:
         # First start = the NEXT occurrence: a time already passed today must not count as "missed"
         # (StartWhenAvailable would then send an extra email right after installing).
         hour, minute = map(int, spec.daily_at.split(":"))
@@ -108,7 +123,7 @@ def task_xml(settings: Settings, spec: TaskSpec, today: datetime) -> str:
     <Enabled>true</Enabled>
     <Hidden>false</Hidden>
     <WakeToRun>false</WakeToRun>
-    <ExecutionTimeLimit>PT{s.max_run_minutes}M</ExecutionTimeLimit>
+    <ExecutionTimeLimit>{limit}</ExecutionTimeLimit>{restart}
     <Priority>7</Priority>
   </Settings>
   <Actions Context="Author">
@@ -140,17 +155,27 @@ def install(settings: Settings, work_dir: Path, today: datetime | None = None) -
     for spec in task_specs(settings):
         xml_file = work_dir / f"{spec.name}.xml"
         xml_file.write_text(task_xml(settings, spec, today), encoding="utf-16")
+        if spec.at_logon:
+            _schtasks("/End", "/TN", full_name(settings, spec))  # a running copy would keep old settings
         r = _schtasks("/Create", "/TN", full_name(settings, spec), "/XML", str(xml_file), "/F")
         xml_file.unlink(missing_ok=True)
         if r.returncode != 0:
             raise SchedulerError(f"Could not create {spec.name}: {(r.stderr or r.stdout).strip()}")
+        if spec.at_logon:
+            _schtasks("/Run", "/TN", full_name(settings, spec))  # start now, not only at the next sign-in
         done.append(full_name(settings, spec))
+    if not settings.app_config.schedule.instant_replies:  # switched off: remove a previously installed watcher
+        watcher = full_name(settings, TaskSpec("email-watch", "watch-replies", ""))
+        _schtasks("/End", "/TN", watcher)
+        _schtasks("/Delete", "/TN", watcher, "/F")
     return done
 
 
 def uninstall(settings: Settings) -> list[str]:
     removed = []
     for spec in task_specs(settings):
+        if spec.at_logon:
+            _schtasks("/End", "/TN", full_name(settings, spec))  # deleting alone leaves it running
         r = _schtasks("/Delete", "/TN", full_name(settings, spec), "/F")
         if r.returncode == 0:
             removed.append(full_name(settings, spec))
@@ -162,6 +187,16 @@ def run_now(settings: Settings, name: str) -> None:
     r = _schtasks("/Run", "/TN", full_name(settings, spec))
     if r.returncode != 0:
         raise SchedulerError((r.stderr or r.stdout).strip())
+
+
+def is_running(settings: Settings, name: str) -> bool:
+    """Is this scheduled task running right now? (False if it isn't installed.)"""
+    spec = next(s for s in task_specs(settings) if s.name == name)
+    r = _schtasks("/Query", "/TN", full_name(settings, spec), "/FO", "CSV")
+    if r.returncode != 0:
+        return False
+    rows = list(csv.DictReader(io.StringIO(r.stdout)))
+    return bool(rows) and (rows[0].get("Status") or "").strip().lower() == "running"
 
 
 def status(settings: Settings) -> list[TaskState]:

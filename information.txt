@@ -64,10 +64,11 @@ Daily Job Hunter is a personal job-search assistant that runs on a Windows lapto
      your inbox for employer confirmations, recovers from crashes and resends failed emails.
   9. Has a DASHBOARD, a local website at http://127.0.0.1, protected by a password. It shows jobs,
      scores, applications and logs, and has buttons to run tasks or approve applications.
- 10. Runs AUTOMATICALLY via Windows Task Scheduler. Three tasks are installed:
+ 10. Runs AUTOMATICALLY via Windows Task Scheduler. Four tasks are installed:
      - the daily search at 09:00;
-     - email commands every 15 minutes;
-     - monitoring every hour.
+     - email commands every 15 minutes (safety net);
+     - monitoring every hour;
+     - an always-on reply watcher that acts on a new reply within about a minute.
      The dashboard and Flask server do not need to be running.
 
 A small LOCAL AI model (Qwen 2.5 3B, run by Ollama) is used only to WRITE descriptive text: a job
@@ -678,6 +679,15 @@ service.py
     - otherwise: run the commands, SAVE the results, then reply in the same thread.
     If the reply email fails, the status is REPLY_FAILED, and only the reply is retried next run. The
     actions are never repeated.
+    known_message_ids() returns the ids that need no processing. Both this file and watch.py use it.
+watch.py
+    ReplyWatcher makes replies near-real-time (the email-watch task, started by watch-replies).
+    Every 20 s it lists the same candidate emails as ReplyProcessor and compares them with
+    known_message_ids(). If there's a new one, and no reply run is going (reply_run_in_progress()
+    checks execution_logs; the scheduler checks the task status), it starts the email-commands task
+    now. It doesn't parse or execute anything itself, so all of the rules above still apply. Each
+    reply starts at most one watcher run, errors back off up to 5 minutes, and the 15-minute run
+    remains the safety net.
 
 ------------------------------------------------------------------
 8.9 BROWSER AUTOMATION: PREPARE (Module G) - app/services/applications/
@@ -839,13 +849,15 @@ services/task_runner.py
       process ids.
     Tasks: daily, discover, analyse, analyse_llm, digest, replies, prepare, submit, monitor.
 services/scheduler.py
-    Installs the three Windows Task Scheduler tasks from XML through schtasks. Settings used:
+    Installs the Windows Task Scheduler tasks from XML through schtasks. Settings used:
     - InteractiveToken: runs as you while you're signed in, with no stored password; this is also how
       Credential Manager can be reached;
     - StartWhenAvailable: catches up after sleep;
     - IgnoreNew: no overlapping runs;
     - a time limit;
     - pythonw.exe: no console window pops up.
+    The fourth task, email-watch, is different. It starts at sign-in (and right after --install),
+    has no time limit, and Task Scheduler restarts it within a minute if it ever crashes.
     Commands: schedule-tasks (status), --install, --uninstall, --show-xml, --run <task>.
 services/health.py
     Configuration checks (profile, resume, Gmail token, Ollama, password...), shared by check-config
@@ -1000,13 +1012,26 @@ Task Scheduler Library > DailyJobHunter:
   email-commands  every 15 minutes     run-replies           your replies -> prepare -> submit approved
                   (runs at :01, :16, :31, :46)
   monitor         every hour           monitor-applications  confirmations, recovery, outbox
+  email-watch     always on, from      watch-replies         every 20 s: a new reply? -> start
+                  sign-in                                    email-commands right away
 
-All three run as you while you're signed in, without a console window. They do not need the
+All of them run as you while you're signed in, without a console window. They do not need the
 dashboard or Flask. If the laptop was asleep at 09:00, the run starts when it wakes up.
 
-Reply timing: a reply is picked up by the next email-commands run, so you get an answer within
-about 15 minutes. To get it sooner, press "Process email replies" on the dashboard, or run:
-schedule-tasks --run email-commands.
+Reply timing (near-real-time): the email-watch task (app/services/commands/watch.py) checks Gmail
+every 20 seconds with the same query the reply processor uses. When a reply hasn't been handled
+yet, it starts the email-commands task immediately, so you usually get the answer within about a
+minute. The watcher never handles commands itself: verification, parsing, actions and replies are
+the same code as before.
+  - Each reply starts at most one run from the watcher.
+  - Nothing is started while a reply run is already going (scheduled, dashboard or terminal).
+  - Errors (offline, Gmail problems) are retried with growing pauses (up to 5 minutes).
+  - The 15-minute schedule stays as a safety net.
+  - Polling was chosen over Gmail push notifications because push needs a Google Cloud Pub/Sub
+    topic and a public address or subscriber. Polling needs nothing extra, and Gmail's quota allows
+    far more than 3 checks a minute.
+  - Switch it off with schedule.instant_replies: false and run schedule-tasks --install again.
+  - Change the interval with commands.watch_every_seconds.
 
 
 ================================================================================
@@ -1046,7 +1071,8 @@ Replies and applications
 
 Combined / scheduling
   run-daily                   What runs at 09:00
-  run-replies                 What runs every 15 minutes
+  run-replies                 What runs every 15 minutes (and when the watcher sees a reply)
+  watch-replies [--once]      The always-on reply watcher (--once: check one time)
   schedule-tasks              Show the three tasks' status
   schedule-tasks --install | --uninstall | --show-xml | --run daily-search|email-commands|monitor
 
@@ -1109,7 +1135,8 @@ Lessons learned along the way:
 ================================================================================
 
 Q: I replied but got no answer.
-   Replies are read every 15 minutes (:01/:16/:31/:46). Check that your reply really appears in
+   The email-watch task acts within about a minute. If it isn't running, the 15-minute run
+   (:01/:16/:31/:46) still does; check with schedule-tasks. Check that your reply really appears in
    Gmail's Sent folder: the app can only read what is in Gmail. Check the dashboard Logs page or
    show-commands. To process immediately, press "Process email replies".
 

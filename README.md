@@ -272,13 +272,20 @@ the job is left to you. Visual CAPTCHAs and logins are **never** handled automat
 
 ## Running it every day (Windows Task Scheduler)
 
-Three independent scheduled tasks run the CLI directly, with no dashboard and no open terminal:
+Four independent scheduled tasks run the CLI directly, with no dashboard and no open terminal:
 
 | Task | Command | When |
 |---|---|---|
 | `daily-search` | `run-daily`: discover, score, email the shortlist | every day at 09:00 IST |
 | `email-commands` | `run-replies`: your emailed commands, then prepare and submit as requested | every 15 minutes |
 | `monitor` | `monitor-applications`: confirmations and recovery | every hour |
+| `email-watch` | `watch-replies`: sees a new reply and starts `email-commands` at once | always on, from sign-in |
+
+**Replies are acted on within about a minute.** The `email-watch` task checks Gmail every 20 seconds
+(`commands.watch_every_seconds`) with the same query the reply processor uses. When it finds a reply
+that hasn't been handled, it starts `email-commands` immediately. Command handling itself is unchanged,
+and the 15-minute run stays as a safety net. Try one check with `python -m app.cli watch-replies --once`.
+Switch it off with `schedule.instant_replies: false`, then run `--install` again.
 
 ```powershell
 .venv\Scripts\python -m app.cli schedule-tasks --install      # create/update the tasks (run it yourself once)

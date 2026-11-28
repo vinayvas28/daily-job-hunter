@@ -952,10 +952,10 @@ def import_naukri_alerts(obj: Context, days: int | None, dry_run: bool) -> None:
 
 
 @cli.command("schedule-tasks")
-@click.option("--install", "action", flag_value="install", help="Create/update the three scheduled tasks.")
+@click.option("--install", "action", flag_value="install", help="Create/update the scheduled tasks.")
 @click.option("--uninstall", "action", flag_value="uninstall", help="Remove them.")
 @click.option("--show-xml", "action", flag_value="xml", help="Print the task definitions; change nothing.")
-@click.option("--run", "run_name", type=click.Choice(["daily-search", "email-commands", "monitor"]),
+@click.option("--run", "run_name", type=click.Choice(["daily-search", "email-commands", "monitor", "email-watch"]),
               help="Start one task now through Task Scheduler (tests the real setup).")
 @click.pass_obj
 def schedule_tasks(obj: Context, action: str | None, run_name: str | None) -> None:
@@ -988,6 +988,54 @@ def schedule_tasks(obj: Context, action: str | None, run_name: str | None) -> No
             click.echo(f"  {t.name:15} not installed  (python -m app.cli schedule-tasks --install)")
         else:
             click.echo(f"  {t.name:15} {t.status:8} next: {t.next_run:22} last: {t.last_run} {t.last_result}")
+
+
+@cli.command("watch-replies")
+@click.option("--once", is_flag=True, help="Check one time and exit (to try it out).")
+@click.pass_obj
+def watch_replies(obj: Context, once: bool) -> None:
+    """Always-on (email-watch task): notice a new emailed command within seconds and start the
+    usual reply run (run-replies) right away. The commands themselves are handled exactly as before."""
+    import subprocess
+
+    from app.services import scheduler
+    from app.services.commands import GmailInbox
+    from app.services.commands.watch import ReplyWatcher, reply_run_in_progress
+    from app.services.email import GmailClient
+
+    s = obj.settings
+    if not s.authorised_email:
+        raise click.ClickException("AUTHORISED_EMAIL is not set in .env; commands are only accepted from that address.")
+    g, c = s.app_config.gmail, s.app_config.commands
+
+    def connect():
+        client = GmailClient.connect(s.project_root / g.client_secret_path, g.scopes, _token_store(s), g.send_retries)
+        return GmailInbox(client.service)
+
+    def busy() -> bool:
+        return (reply_run_in_progress(obj.session_factory, s.app_config.tracking.stale_task_hours)
+                or scheduler.is_running(s, "email-commands"))
+
+    def trigger() -> str:
+        try:
+            scheduler.run_now(s, "email-commands")  # same task, same settings, never two at once (IgnoreNew)
+            return "email-commands task"
+        except scheduler.SchedulerError:
+            # Task not installed (e.g. trying it from a terminal): run it here and wait for it to finish.
+            subprocess.run([sys.executable, "-m", "app.cli", "run-replies"], cwd=s.project_root, check=False)
+            return "run-replies, directly"
+
+    watcher = ReplyWatcher(obj.session_factory, s.authorised_email, c.lookback_days, c.max_messages_per_run,
+                           connect, trigger, busy, c.watch_every_seconds)
+    if once:
+        try:
+            new = watcher.poll_once()
+        except Exception as exc:  # noqa: BLE001 - report it plainly
+            raise click.ClickException(f"{type(exc).__name__}: {exc}") from exc
+        click.echo(f"{len(new)} new reply(ies): started the reply run." if new else "No new replies.")
+        return
+    click.echo(f"Watching for your emailed commands every {c.watch_every_seconds}s (Ctrl+C to stop).")
+    watcher.run()
 
 
 @cli.command("run-daily")

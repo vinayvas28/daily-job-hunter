@@ -312,6 +312,28 @@ Task Scheduler (as you, signed in)          Dashboard (waitress, 127.0.0.1, logi
   -> APPLY reply -> real Chromium on a local demo form -> review -> APPROVE reply -> verified submission
   -> result email -> monitoring -> the full audit trail. Only Gmail and the job boards are faked.
 
+## Near-real-time email commands (after Phase 8)
+
+```
+email-watch task (at sign-in, always on) -> watch-replies -> every 20 s:
+  GmailInbox.list_candidates (same query) - known_message_ids() (same check as ReplyProcessor)
+  new id and no reply run going? -> schtasks /Run email-commands (IgnoreNew) -> run-replies, unchanged
+```
+
+- **Trigger, don't process.** The watcher never parses or executes commands, so there is one code path
+  for verification, actions, audit and replies.
+- **No duplicates.** Each id triggers at most one watcher run. An email that a run never records (for
+  example one of the app's own emails) is left to the 15-minute run. "Busy" means a RUNNING
+  `process_replies` / `prepare_applications` / `submit_approved` log row, or the task's status shows
+  Running. In that case it just checks again on the next poll.
+- **Resilient.** Any error drops the connection and backs off (20 s, doubling, up to 5 min). Task
+  Scheduler restarts a crashed watcher within a minute; `--install` ends and restarts it so new
+  settings apply.
+- **Why polling over Gmail push (`users.watch`):** push needs a Pub/Sub topic plus a public endpoint or a
+  pull subscriber, which means new Google Cloud setup. One `messages.list` call every 20 s costs about
+  20k quota units a day, far within Gmail's limits. If the task isn't installed, `watch-replies` runs
+  `run-replies` itself and waits for it.
+
 ## Emailed security codes (after Phase 8)
 
 Greenhouse may answer the submit click with "a verification code was sent to <you>; enter the 8-character
