@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import session_scope, utcnow
 from app.models import ExecutionLog, ExecutionStatus
+from app.models.activity import Level, heartbeat, watch_event
 from app.services.commands.service import known_message_ids
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ class ReplyWatcher:
     def __init__(self, session_factory: sessionmaker[Session], authorised: str, lookback_days: int, limit: int,
                  connect_inbox: Callable[[], object], trigger: Callable[[], str], busy: Callable[[], bool],
                  interval_seconds: float, max_backoff_seconds: float = 300,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
+                 sleep: Callable[[float], None] = time.sleep, tz_name: str = "Asia/Kolkata") -> None:
         self.factory = session_factory
         self.authorised = authorised
         self.lookback_days = lookback_days
@@ -66,6 +67,8 @@ class ReplyWatcher:
         self.interval = interval_seconds
         self.max_backoff = max_backoff_seconds
         self._sleep = sleep
+        self.tz_name = tz_name
+        self._busy_noted = False   # one "busy" event per busy stretch, not one every poll
         self._inbox = None
         self._triggered: set[str] = set()   # replies a watcher-started run has already been asked to handle
 
@@ -78,29 +81,55 @@ class ReplyWatcher:
         self._triggered = {i for i in self._triggered if i in ids and i not in known}
         new = [i for i in ids if i not in known and i not in self._triggered]
         if not new:
+            self._busy_noted = False
+            self._beat("nothing new")
             return []
         if self._busy():
             logger.info("New reply seen; a reply run is already going, checking again shortly")
+            if not self._busy_noted:
+                watch_event(self.factory, "New reply seen; a reply run is already going, will check again",
+                            kind="watch_busy")
+                self._busy_noted = True
+            self._beat("busy")
             return []
+        self._busy_noted = False
         how = self._trigger()
         self._triggered |= set(new)
         logger.info("New reply from you (%d message(s)): started the reply run (%s)", len(new), how)
+        watch_event(self.factory, f"New reply from you ({len(new)}): started the reply run ({how})",
+                    kind="watch_trigger", level=Level.SUCCESS)
+        self._beat("triggered", triggered=True)
         return new
+
+    def _beat(self, result: str, **kw) -> None:
+        heartbeat(self.factory, result, tz_name=self.tz_name, **kw)
 
     def run(self, max_polls: int | None = None) -> None:
         """Poll forever (or ``max_polls`` times, for tests). Errors never end the loop."""
         delay = self.interval
         polls = 0
+        failures = 0
         logger.info("Watching for emailed commands every %ss", self.interval)
+        self._beat("started", started=True)
+        watch_event(self.factory, f"Email watcher started (checks every {int(self.interval)}s)", kind="watch_started")
         while max_polls is None or polls < max_polls:
             polls += 1
             try:
                 self.poll_once()
                 delay = self.interval
+                if failures:
+                    watch_event(self.factory, f"Recovered after {failures} failed check(s)", kind="watch_recovered",
+                                level=Level.SUCCESS)
+                    failures = 0
             except Exception as exc:  # noqa: BLE001 - offline, Gmail errors, a locked DB: wait and retry
                 self._inbox = None    # reconnect next time (fresh credentials)
+                failures += 1
                 delay = min(max(delay * 2, self.interval), self.max_backoff)
                 logger.warning("Reply watcher check failed (%s: %s); retrying in %ss",
                                type(exc).__name__, exc, int(delay))
+                problem = f"{type(exc).__name__}: {exc}"
+                self._beat("error", error=problem)
+                watch_event(self.factory, f"Check failed ({problem}); retrying in {int(delay)}s", kind="watch_error",
+                            level=Level.WARNING)
             if max_polls is None or polls < max_polls:
                 self._sleep(delay)

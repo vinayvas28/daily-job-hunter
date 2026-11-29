@@ -108,3 +108,91 @@ def test_email_watch_task_starts_at_sign_in_and_is_always_on(settings):
 def test_email_watch_can_be_switched_off(settings):
     names = [s.name for s in scheduler.task_specs(_with_schedule(settings, instant_replies=False))]
     assert names == ["daily-search", "email-commands", "monitor"]
+
+
+# ------------------------------------------------------------------ heartbeat and watcher events (Logs page)
+from datetime import datetime, timezone  # noqa: E402
+
+from sqlalchemy import select  # noqa: E402
+
+from app.models import ActivityEvent, WatcherStatus  # noqa: E402
+from app.models import activity  # noqa: E402
+
+
+def _status(factory):
+    with session_scope(factory) as s:
+        row = s.get(WatcherStatus, 1)
+        s.expunge_all()
+        return row
+
+
+def _watch_kinds(factory):
+    with session_scope(factory) as s:
+        return [e.kind for e in s.scalars(select(ActivityEvent).where(ActivityEvent.stream == "email_watch")
+                                          .order_by(ActivityEvent.id))]
+
+
+def test_quiet_polls_write_heartbeat_not_events(session_factory):
+    w, _ = make(session_factory, Inbox())
+    w.run(max_polls=3)
+    st = _status(session_factory)
+    assert st.checks_today == 3 and st.last_result == "nothing new" and st.last_check_at is not None
+    assert st.started_at is not None and st.pid
+    assert _watch_kinds(session_factory) == ["watch_started"]
+
+
+def test_trigger_records_event_and_last_trigger_at(session_factory):
+    w, runs = make(session_factory, Inbox("m1"))
+    w.run(max_polls=1)
+    assert runs == [1]
+    assert _watch_kinds(session_factory) == ["watch_started", "watch_trigger"]
+    st = _status(session_factory)
+    assert st.last_result == "triggered" and st.last_trigger_at is not None
+
+
+def test_busy_is_noted_once_per_stretch(session_factory):
+    busy = iter([True, True, True, False])
+    w, runs = make(session_factory, Inbox("m1"), busy=lambda: next(busy))
+    w.run(max_polls=4)
+    assert _watch_kinds(session_factory) == ["watch_started", "watch_busy", "watch_trigger"]
+    assert runs == [1]
+
+
+def test_error_then_recovery_events(session_factory):
+    calls = []
+
+    def connect():
+        calls.append(1)
+        if len(calls) == 1:
+            raise ConnectionError("offline")
+        return Inbox()
+
+    w, _ = make(session_factory, Inbox(), connect=connect)
+    w.run(max_polls=2)
+    assert _watch_kinds(session_factory) == ["watch_started", "watch_error", "watch_recovered"]
+    with session_scope(session_factory) as s:
+        err = s.scalars(select(ActivityEvent).where(ActivityEvent.kind == "watch_error")).one()
+        assert err.level == "warning" and "offline" in err.message
+    assert "offline" in _status(session_factory).last_error
+
+
+def test_heartbeat_failure_does_not_stop_polling(session_factory, monkeypatch):
+    def broken(*_a, **_k):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(activity, "_write_heartbeat", broken)
+    inbox = Inbox()
+    w, _ = make(session_factory, inbox)
+    w.run(max_polls=2)
+    assert inbox.calls == 2
+
+
+def test_checks_today_resets_at_ist_midnight(session_factory):
+    before = datetime(2026, 11, 29, 18, 29, tzinfo=timezone.utc)   # 23:59 IST
+    after = datetime(2026, 11, 29, 18, 31, tzinfo=timezone.utc)    # 00:01 IST, next day
+    activity.heartbeat(session_factory, "nothing new", tz_name="Asia/Kolkata", now=before)
+    activity.heartbeat(session_factory, "nothing new", tz_name="Asia/Kolkata", now=before)
+    assert _status(session_factory).checks_today == 2
+    activity.heartbeat(session_factory, "nothing new", tz_name="Asia/Kolkata", now=after)
+    st = _status(session_factory)
+    assert st.checks_today == 1 and st.checks_day == "2026-11-30"

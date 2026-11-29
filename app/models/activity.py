@@ -221,3 +221,36 @@ def resolve_origin(factory, flag: str | None, command: str | None, env, now: dat
         except Exception as exc:  # noqa: BLE001 - a label is not worth failing the run for
             logger.warning("Could not read the watcher status (%s: %s)", type(exc).__name__, exc)
     return origin
+
+
+# ------------------------------------------------------------------ the email watcher's heartbeat
+def _write_heartbeat(factory, result: str, tz_name: str, error: str | None, triggered: bool, started: bool,
+                     now: datetime) -> None:
+    from zoneinfo import ZoneInfo
+
+    day = now.astimezone(ZoneInfo(tz_name)).strftime("%Y-%m-%d")
+    with session_scope(factory) as s:
+        row = s.get(WatcherStatus, 1)
+        if row is None:
+            row = WatcherStatus(id=1, checks_today=0)
+            s.add(row)
+        row.last_result = result
+        if started:
+            row.started_at, row.pid = now, os.getpid()
+        else:
+            row.last_check_at = now
+            row.checks_today = (row.checks_today or 0) + 1 if row.checks_day == day else 1
+            row.checks_day = day
+        if error:
+            row.last_error, row.last_error_at = clean(error), now
+        if triggered:
+            row.last_trigger_at = now
+
+
+def heartbeat(factory, result: str, *, tz_name: str, error: str | None = None, triggered: bool = False,
+              started: bool = False, now: datetime | None = None) -> None:
+    """Record one watcher check (or its start). Never raises: a locked database must not stop the watcher."""
+    try:
+        _write_heartbeat(factory, result, tz_name, error, triggered, started, now or utcnow())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not record the watcher heartbeat (%s: %s)", type(exc).__name__, exc)

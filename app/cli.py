@@ -1039,7 +1039,7 @@ def watch_replies(obj: Context, once: bool) -> None:
             return "run-replies, directly"
 
     watcher = ReplyWatcher(obj.session_factory, s.authorised_email, c.lookback_days, c.max_messages_per_run,
-                           connect, trigger, busy, c.watch_every_seconds)
+                           connect, trigger, busy, c.watch_every_seconds, tz_name=s.app_config.app.timezone)
     if once:
         try:
             new = watcher.poll_once()
