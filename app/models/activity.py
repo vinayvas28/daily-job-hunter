@@ -196,3 +196,28 @@ def _email_events(session: Session, _flush_context) -> None:
 
 
 event.listen(Session, "after_flush", _email_events)
+
+
+# ------------------------------------------------------------------ who started this run
+WATCHER_TRIGGER_WINDOW = timedelta(seconds=120)
+
+
+def resolve_origin(factory, flag: str | None, command: str | None, env, now: datetime | None = None) -> str:
+    """dashboard (DJH_RUN_ID) > the --origin flag > terminal. A scheduled run-replies that starts within two
+    minutes of the email watcher asking for it counts as started by the watcher."""
+    if env.get("DJH_RUN_ID"):
+        return "dashboard"
+    origin = flag if flag in ("scheduler", "email-watcher") else "terminal"
+    if origin == "scheduler" and command == "run-replies":
+        try:
+            with session_scope(factory) as s:
+                row = s.get(WatcherStatus, 1)
+                trigger = row.last_trigger_at if row else None
+            if trigger is not None:
+                if trigger.tzinfo is None:
+                    trigger = trigger.replace(tzinfo=utcnow().tzinfo)
+                if (now or utcnow()) - trigger <= WATCHER_TRIGGER_WINDOW:
+                    origin = "email-watcher"
+        except Exception as exc:  # noqa: BLE001 - a label is not worth failing the run for
+            logger.warning("Could not read the watcher status (%s: %s)", type(exc).__name__, exc)
+    return origin

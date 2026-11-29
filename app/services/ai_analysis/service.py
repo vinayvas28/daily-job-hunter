@@ -43,6 +43,7 @@ from app.services.ai_analysis.scoring import (
 from app.services.ai_analysis.skills import SkillMatcher, load_skill_matcher
 from app.services.profile import get_profile
 from app.settings import AnalysisSection
+from app.models.activity import note
 
 logger = logging.getLogger(__name__)
 PYTHON_ONLY = "python-only"
@@ -203,7 +204,8 @@ class AnalysisService:
                 report.skipped_over_limit = max(0, len(jobs) - cap)
                 jobs = jobs[:cap]
             work = [_snapshot(j) for j in jobs]  # no DB transaction stays open during model calls
-        for snap in work:
+        for i, snap in enumerate(work, 1):
+            note(f"Analysing job {i} of {len(work)}: {snap.public_id}", kind="analysing")
             self._analyse_one(snap, candidate, report)
         return report
 

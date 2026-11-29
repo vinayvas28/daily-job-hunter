@@ -39,6 +39,7 @@ from app.services.email.gmail import GmailError
 from app.services.profile import get_profile
 from app.settings import Settings
 from app.template_filters import safe_url
+from app.models.activity import note
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +136,7 @@ class ApplicationPreparer:
                 attempt = 1 + len(s.scalars(select(Application.id).where(Application.job_id == job_id)).all())
             tag = f"{public_id}-attempt{attempt}"
             logger.info("Preparing %s (%s)", public_id, url)
+            note(f"Preparing application for {public_id} ({title} at {company})", kind="preparing")
             result: PrepareResult = self.browser.prepare(url, book, tag=tag)
             reports.append(self._record(request_id, job_id, public_id, title, company, url, attempt, result))
         return reports

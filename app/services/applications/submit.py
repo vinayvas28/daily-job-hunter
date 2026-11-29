@@ -39,6 +39,7 @@ from app.services.email.gmail import GmailError
 from app.services.profile import get_profile
 from app.settings import Settings
 from app.template_filters import safe_url
+from app.models.activity import note
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +110,7 @@ class ApplicationSubmitter:
         reports = []
         for app_id, job_id, public_id, title, company, url, attempt, approved in work[: self.cfg.max_per_run]:
             logger.info("Submitting %s (dry run: %s)", public_id, dry_run)
+            note(f"Submitting {public_id}" + (" (dry run)" if dry_run else ""), kind="submitting")
             if not dry_run:
                 # Committed BEFORE the browser starts: if the process dies mid-submission, this
                 # application is never picked up again (only APPROVED ones are), so no duplicate.

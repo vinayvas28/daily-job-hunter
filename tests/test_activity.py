@@ -134,3 +134,50 @@ def test_email_inside_step_is_grouped(session_factory):
             s.add(_email(status="SENT"))
     ev = next(e for e in _events(session_factory) if e.kind == "email_sent")
     assert ev.execution_log_id == run.id and ev.group_id == "t"
+
+
+# ------------------------------------------------------------------ who started a run
+from app.models.activity import resolve_origin  # noqa: E402
+from app.services import scheduler  # noqa: E402
+
+
+def _triggered(factory, seconds_ago):
+    with session_scope(factory) as s:
+        s.merge(WatcherStatus(id=1, checks_today=0, last_trigger_at=utcnow() - timedelta(seconds=seconds_ago)))
+
+
+def test_resolve_origin_rules(session_factory):
+    f = session_factory
+    assert resolve_origin(f, "scheduler", "run-daily", {"DJH_RUN_ID": "abc"}) == "dashboard"
+    assert resolve_origin(f, "scheduler", "run-daily", {}) == "scheduler"
+    assert resolve_origin(f, None, "run-daily", {}) == "terminal"
+    assert resolve_origin(f, "email-watcher", "run-replies", {}) == "email-watcher"
+    assert resolve_origin(f, "scheduler", "run-replies", {}) == "scheduler"   # no trigger recorded
+    _triggered(f, 30)
+    assert resolve_origin(f, "scheduler", "run-replies", {}) == "email-watcher"
+    assert resolve_origin(f, "scheduler", "run-daily", {}) == "scheduler"
+    _triggered(f, 300)
+    assert resolve_origin(f, "scheduler", "run-replies", {}) == "scheduler"
+
+
+def test_resolve_origin_survives_db_errors(monkeypatch):
+    def broken():
+        raise OperationalError("select", {}, Exception("locked"))
+
+    assert resolve_origin(broken, "scheduler", "run-replies", {}) == "scheduler"
+
+
+def test_task_xml_passes_origin(settings):
+    spec = next(s for s in scheduler.task_specs(settings) if s.name == "daily-search")
+    assert "-m app.cli --origin scheduler run-daily" in scheduler.task_xml(settings, spec, utcnow().replace(tzinfo=None))
+
+
+def test_status_reads_task_command_line(settings, monkeypatch):
+    import subprocess
+
+    csv_text = '"TaskName","Next Run Time","Status","Last Run Time","Last Result","Task To Run"\n' \
+               '"\\x","N/A","Ready","N/A","0","C:\\p\\pythonw.exe -m app.cli --origin scheduler run-daily"\n'
+    monkeypatch.setattr(scheduler, "_schtasks",
+                        lambda *a: subprocess.CompletedProcess(a, 0, stdout=csv_text, stderr=""))
+    states = scheduler.status(settings)
+    assert "--origin scheduler" in states[0].command_line

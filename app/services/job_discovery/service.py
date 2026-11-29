@@ -16,6 +16,7 @@ from app.services.job_discovery.evaluation import Criteria, evaluate
 from app.services.job_discovery.http import HttpClient, SourceError
 from app.services.job_discovery.repository import DUPLICATE, NEW, UPDATED, deactivate_unseen, upsert_posting
 from app.services.job_discovery.sources import SOURCE_CLASSES, JobSource
+from app.models.activity import note
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ class DiscoveryService:
     def run(self, boards: list[Board], dry_run: bool = False) -> DiscoveryReport:
         report = DiscoveryReport(dry_run=dry_run)
         active = [b for b in boards if b.enabled]
+        note(f"Searching {len(active)} job boards", kind="searching")
         for i, board in enumerate(active):
             if i and self.delay:
                 self.sleep(self.delay)

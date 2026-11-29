@@ -7,7 +7,9 @@ Flask server or an open editor.
 from __future__ import annotations
 
 import logging
+import os
 import secrets
+import uuid
 import shutil
 import sys
 from pathlib import Path
@@ -55,8 +57,10 @@ def _env_file(settings: Settings) -> Path:
 
 
 @click.group()
+@click.option("--origin", hidden=True, type=click.Choice(["scheduler", "email-watcher"]), default=None,
+              help="Who started this run (set by the scheduled tasks and the email watcher).")
 @click.pass_context
-def cli(ctx: click.Context) -> None:
+def cli(ctx: click.Context, origin: str | None) -> None:
     """Daily Job Hunter management commands."""
     if ctx.obj is not None:  # tests inject a Context
         return
@@ -66,6 +70,12 @@ def cli(ctx: click.Context) -> None:
         raise click.ClickException(str(exc)) from exc
     configure_logging(settings.log_dir, settings.log_level)
     ctx.obj = Context(settings)
+    from app.models.activity import RunContext, resolve_origin, set_run_context
+
+    command = ctx.invoked_subcommand
+    set_run_context(RunContext(group_id=os.environ.get("DJH_RUN_ID") or uuid.uuid4().hex,
+                               origin=resolve_origin(ctx.obj.session_factory, origin, command, os.environ),
+                               command=command))
 
 
 @cli.command("init-db")
@@ -796,8 +806,11 @@ def monitor_applications(obj: Context, no_gmail: bool) -> None:
         except GmailError as exc:
             click.echo(f"Gmail unavailable ({exc}); running the local recovery steps only.")
     with record_execution(obj.session_factory, "monitor_applications") as run:
+        from app.models.activity import prune
+
         report = ApplicationMonitor(obj.session_factory, s, inbox, send).run(current_task_id=run.id)
         run.details = {k: (v.__dict__ if hasattr(v, "__dict__") else v) for k, v in report.__dict__.items()}
+        run.details["activity_pruned"] = prune(obj.session_factory)  # Logs-page events older than 30 days
         run.message = (f"{len(report.confirmed)} confirmed, {len(report.still_unverified)} still unverified, "
                        f"{len(report.requeued)} re-queued, {len(report.interrupted_submissions)} interrupted, "
                        f"{report.stale_tasks} crashed runs closed")
@@ -1022,7 +1035,7 @@ def watch_replies(obj: Context, once: bool) -> None:
             return "email-commands task"
         except scheduler.SchedulerError:
             # Task not installed (e.g. trying it from a terminal): run it here and wait for it to finish.
-            subprocess.run([sys.executable, "-m", "app.cli", "run-replies"], cwd=s.project_root, check=False)
+            subprocess.run([sys.executable, "-m", "app.cli", "--origin", "email-watcher", "run-replies"], cwd=s.project_root, check=False)
             return "run-replies, directly"
 
     watcher = ReplyWatcher(obj.session_factory, s.authorised_email, c.lookback_days, c.max_messages_per_run,

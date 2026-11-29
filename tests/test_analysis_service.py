@@ -258,3 +258,15 @@ def test_cli_dry_run_makes_no_calls(settings, session_factory, candidate_setup):
 def test_cli_rejects_bad_job_id(settings, session_factory, candidate_setup):
     result = CliRunner().invoke(cli, ["show-analysis", "7"], obj=_cli_ctx(settings, session_factory))
     assert result.exit_code == 1 and "not a job ID" in result.output
+
+
+def test_analysis_run_notes_progress(session_factory, candidate_setup, settings):
+    from app.models import ActivityEvent, record_execution
+
+    _add_jobs(session_factory, 2)
+    with record_execution(session_factory, "analyse_jobs"):
+        AnalysisService(session_factory, None, CFG).run(_ctx(session_factory, settings))
+    with session_scope(session_factory) as s:
+        msgs = [e.message for e in s.scalars(select(ActivityEvent).where(ActivityEvent.kind == "analysing")
+                                             .order_by(ActivityEvent.id))]
+    assert len(msgs) == 2 and "1 of 2" in msgs[0] and "2 of 2" in msgs[1]

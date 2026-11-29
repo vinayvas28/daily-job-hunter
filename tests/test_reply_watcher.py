@@ -100,7 +100,7 @@ def test_email_watch_task_starts_at_sign_in_and_is_always_on(settings):
     xml = scheduler.task_xml(settings, specs["email-watch"], utcnow().replace(tzinfo=None))
     assert "<LogonTrigger>" in xml and "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>" in xml
     assert "<RestartOnFailure>" in xml and "<MultipleInstancesPolicy>IgnoreNew" in xml
-    assert "-m app.cli watch-replies" in xml
+    assert "-m app.cli --origin scheduler watch-replies" in xml
     replies = scheduler.task_xml(settings, specs["email-commands"], utcnow().replace(tzinfo=None))
     assert "PT15M" in replies and "<LogonTrigger>" not in replies     # the safety-net schedule is unchanged
 

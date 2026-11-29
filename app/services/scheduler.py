@@ -51,6 +51,7 @@ class TaskState:
     next_run: str = ""
     last_run: str = ""
     last_result: str = ""
+    command_line: str = ""   # "Task To Run": shows whether the task passes --origin
 
 
 def task_specs(settings: Settings) -> list[TaskSpec]:
@@ -129,7 +130,7 @@ def task_xml(settings: Settings, spec: TaskSpec, today: datetime) -> str:
   <Actions Context="Author">
     <Exec>
       <Command>{escape(str(pythonw(settings)))}</Command>
-      <Arguments>-m app.cli {spec.command}</Arguments>
+      <Arguments>-m app.cli --origin scheduler {spec.command}</Arguments>
       <WorkingDirectory>{escape(str(settings.project_root))}</WorkingDirectory>
     </Exec>
   </Actions>
@@ -210,7 +211,7 @@ def status(settings: Settings) -> list[TaskState]:
         row = rows[0] if rows else {}
         code = (row.get("Last Result") or "").strip()
         states.append(TaskState(spec.name, True, row.get("Status", ""), row.get("Next Run Time", ""),
-                                row.get("Last Run Time", ""), _result_text(code)))
+                                row.get("Last Run Time", ""), _result_text(code), row.get("Task To Run", "")))
     return states
 
 
