@@ -61,10 +61,12 @@ def create_app(settings: Settings | None = None) -> Flask:
     app.register_blueprint(applications_bp)
     app.register_blueprint(control_bp)
 
-    from app.template_filters import make_localtime, safe_url
+    from app.template_filters import duration, make_localtime, relative, safe_url
 
     app.add_template_filter(make_localtime(settings.app_config.app.timezone), "localtime")
     app.add_template_filter(safe_url, "safe_url")
+    app.add_template_filter(relative, "relative")
+    app.add_template_filter(duration, "duration")
 
     @app.context_processor
     def _inject_app_name():

@@ -1,0 +1,125 @@
+{#- The live part of the Logs page. Rendered on page load and again every 5 s by /logs/live. -#}
+{% from "_ui.html" import status_chip %}
+{% set w = live.watcher %}{% set d = live.digest %}
+
+<section class="now-panel mb-4" aria-label="What is happening now">
+  <div class="now-head">
+    <h2 class="section-title mb-0">Now</h2>
+    <span class="text-muted-ink small tabular">as of {{ now|localtime('%H:%M:%S') }} · updates every 5 s</span>
+  </div>
+
+  {% if live.state == 'running' %}
+  <div class="now-state state-running">
+    <span class="dot" aria-hidden="true"></span>
+    <div>
+      <strong>Running: {{ live.running_label }}</strong>, step <code>{{ live.running_step }}</code>
+      <span class="text-muted-ink">· started {{ live.running_since|localtime('%H:%M:%S') }} ({{ live.running_since|relative(now) }})</span>
+      {% if live.latest_message %}<div class="now-latest">{{ live.latest_message }}</div>{% endif %}
+    </div>
+  </div>
+  {% if live.stuck %}<div class="alert alert-warning small py-2 mb-2">Running longer than {{ max_run_minutes }} min: it may be stuck. Task Scheduler stops it at that limit; the monitor task closes crashed runs.</div>{% endif %}
+  {% elif live.state == 'not_installed' %}
+  <div class="alert alert-warning small py-2 mb-2">Task Scheduler tasks aren't installed. Nothing will run on its own.
+    Install them with <code>python -m app.cli schedule-tasks --install</code>.</div>
+  {% else %}
+  <div class="now-state state-idle">
+    <span class="dot" aria-hidden="true"></span>
+    <div><strong>Idle</strong>, waiting for Task Scheduler</div>
+  </div>
+  {% endif %}
+
+  {% if live.scheduled %}
+  <div class="table-responsive now-table mb-2"><table class="table table-sm small mb-0">
+    <thead><tr><th>Scheduled task</th><th>Next run (IST)</th><th></th></tr></thead>
+    {% for r in live.scheduled %}
+    <tr>
+      <td><code>{{ r.name }}</code></td>
+      {% if not r.installed %}<td colspan="2" class="text-muted-ink">not installed</td>
+      {% elif r.always_on %}<td colspan="2" class="text-muted-ink">always on (starts when you sign in to Windows)</td>
+      {% elif r.next_run %}<td class="tabular text-nowrap">{{ r.next_run|localtime('%a %d %b, %H:%M') }}</td><td class="tabular text-muted-ink text-nowrap">{{ r.next_run|relative(now) }}</td>
+      {% else %}<td colspan="2" class="text-muted-ink">{{ r.next_run_text or 'not scheduled' }}</td>{% endif %}
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% endif %}
+
+  <div class="now-line">
+    {% if w.last_check_at is none %}
+      <span class="chip plain">Email watcher</span> no checks recorded yet (it starts when you sign in to Windows)
+    {% elif w.stale %}
+      <span class="chip tone-attention">Email watcher</span>
+      <strong>Email watcher hasn't checked in {{ [w.seconds_since // 60, 1]|max }} min</strong>
+      <span class="text-muted-ink">· last check {{ w.last_check_at|localtime('%d %b, %H:%M:%S') }}</span>
+    {% else %}
+      <span class="chip tone-good">Email watcher</span> Email watcher: running
+      <span class="text-muted-ink tabular">· last check {{ w.last_check_at|localtime('%H:%M:%S') }} ({{ w.last_check_at|relative(now) }})
+        · {{ w.checks_today }} checks today · {{ w.last_result or '' }}</span>
+    {% endif %}
+    {% if w.last_error and w.last_result == 'error' %}<div class="small text-muted-ink">Last problem: {{ w.last_error|truncate(160) }}</div>{% endif %}
+  </div>
+
+  <div class="now-line">
+    {% if d.sent_at and d.status == 'SENT' %}
+      <span class="chip tone-good">Daily digest</span> Daily digest: sent today {{ d.sent_at|localtime('%H:%M:%S') }} ({{ d.job_count }} jobs)
+    {% elif d.sent_at and d.status == 'FAILED' %}
+      <span class="chip tone-bad">Daily digest</span> Daily digest: failed today at {{ d.sent_at|localtime('%H:%M:%S') }} (see Errors)
+    {% elif d.sent_at %}
+      <span class="chip tone-active">Daily digest</span> Daily digest: sending since {{ d.sent_at|localtime('%H:%M:%S') }}
+    {% else %}
+      <span class="chip plain">Daily digest</span> Daily digest: not sent yet today
+    {% endif %}
+    {% if d.next_due %}<span class="text-muted-ink">· next due {{ d.next_due|localtime('%a %d %b, %H:%M') }} ({{ d.next_due|relative(now) }})</span>{% endif %}
+  </div>
+
+  {% if live.needs_reinstall %}
+  <div class="alert alert-info small py-2 mt-2 mb-0">Run <code>python -m app.cli schedule-tasks --install</code> once so runs show who started them (and the email watcher restarts with the new heartbeat).</div>
+  {% endif %}
+</section>
+
+<div class="tab-pane-live" id="tab-activity" role="tabpanel">
+  {% for g in groups %}
+  <details class="run-block" data-group="{{ g.key }}" {{ 'open' if loop.first }}>
+    <summary>
+      {{ status_chip(g.status) }}
+      <strong>{{ g.label }}</strong>
+      {% if g.origin %}<span class="text-muted-ink">· started by {{ origin_labels.get(g.origin, g.origin) }}</span>{% endif %}
+      <span class="tabular text-muted-ink">· {{ g.started_at|localtime('%d %b, %H:%M:%S') }}{% if g.finished_at %} → {{ g.finished_at|localtime('%H:%M:%S') }} · {{ g.took|duration }}{% else %} → still running{% endif %}</span>
+      {% if g.summary %}<span class="run-summary">{{ g.summary|truncate(140) }}</span>{% endif %}
+    </summary>
+    {% if g.events %}
+    <ul class="event-list">
+      {% for e in g.events %}
+      <li class="lvl-{{ e.level }}"><span class="when tabular">{{ e.at|localtime('%H:%M:%S') }}</span> <span class="msg">{{ e.message }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="small text-muted-ink mb-0 px-3 pb-2">Steps: {{ g.steps|join(', ') }}. (No step-by-step events: this run happened before the live log was added.)</p>
+    {% endif %}
+  </details>
+  {% else %}
+  <p class="text-muted-ink">No runs{% if task or status %} match this filter{% endif %}.</p>
+  {% endfor %}
+</div>
+
+<div class="tab-pane-live" id="tab-watch" role="tabpanel">
+  <p class="small text-muted-ink">Only things that happened: replies found, runs started, problems and recoveries. Quiet checks only update the heartbeat above.</p>
+  <ul class="event-list card-list">
+    {% for e in watch_events %}
+    <li class="lvl-{{ e.level }}"><span class="when tabular">{{ e.at|localtime('%d %b, %H:%M:%S') }}</span> <span class="msg">{{ e.message }}</span></li>
+    {% else %}<li class="text-muted-ink">Nothing yet.</li>{% endfor %}
+  </ul>
+</div>
+
+<div class="tab-pane-live" id="tab-errors" role="tabpanel">
+  <ul class="event-list card-list">
+    {% for e in errors %}
+    <li class="lvl-{{ e.level }}"><span class="when tabular">{{ e.at|localtime('%d %b, %H:%M:%S') }}</span>
+      <span class="msg">{{ e.message }}</span>{% if e.execution_log_id %} <a class="small" href="{{ url_for('dashboard.log_detail', run_id=e.execution_log_id) }}">details</a>{% endif %}</li>
+    {% else %}<li class="text-muted-ink">No warnings or errors in the last 30 days.</li>{% endfor %}
+  </ul>
+</div>
+
+<div class="tab-pane-live" id="tab-raw" role="tabpanel">
+  <h2 class="section-title">Application log <small>last 150 lines of logs/app.log; emails, phone numbers and keys are redacted</small></h2>
+  <pre class="console console-tall">{{ tail|join('') or 'Empty.' }}</pre>
+</div>

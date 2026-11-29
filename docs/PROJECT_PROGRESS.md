@@ -219,6 +219,19 @@ The Claude API path is kept and selectable with `analysis.provider: anthropic`.
 - [x] Same routes, forms, CSRF and wording the safety rules depend on; 673 tests passing; checked with screenshots of
       real data at 1440 px and 390 px (no console errors)
 
+## Live activity logs (2026-11-29)
+- [x] Logs page rebuilt: a "Now" panel (running step or "Idle, waiting for Task Scheduler" with next run times,
+      email watcher heartbeat, daily digest sent/next due) refreshing every 5 s, and tabs for Activity (grouped by
+      run, with who started it), Email checks, Errors and Raw log
+- [x] New tables `activity_events` and `watcher_status`; `execution_logs` gains `group_id`, `origin`, `command`
+      (migration c3ab0ceb9447)
+- [x] Step start/finish/failure recorded by `record_execution`; every email sent/failed recorded by a flush hook;
+      progress notes in discovery, analysis, emailed commands, preparation and submission; 30-day retention
+- [x] Scheduled tasks pass `--origin scheduler`: **run `python -m app.cli schedule-tasks --install` once** after
+      updating, so runs are labelled and the email watcher restarts with the heartbeat
+- [x] Spec and plan: `docs/superpowers/specs/2026-11-29-live-activity-logs-design.md`,
+      `docs/superpowers/plans/2026-11-29-live-activity-logs.md`
+
 ## Known issues / notes
 - Discovery only sees companies listed in `config/companies.yaml`. Coverage grows by adding boards.
 - Title matching is deliberately lenient (e.g. "Forward Deployed Engineer, Industry Solutions"

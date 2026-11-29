@@ -161,27 +161,48 @@ def settings_page():
                            env=s.env, schedule=schedule_states())
 
 
+ORIGIN_LABELS = {"scheduler": "Task Scheduler", "dashboard": "the dashboard", "email-watcher": "the email watcher",
+                 "terminal": "a terminal"}
+
+
+def _live_context(db, task: str | None, status: str | None) -> dict:
+    """Everything the live part of the Logs page needs (the first render and every 5-second refresh)."""
+    from app.models.activity import Stream
+    from app.services import activity_view as av
+
+    now = utcnow()
+    s = _settings()
+    log_file = s.log_dir / "app.log"
+    tail = []
+    if log_file.is_file():
+        with open(log_file, encoding="utf-8", errors="replace") as f:
+            tail = list(deque(f, maxlen=150))  # already redacted when written
+    return {"now": now, "live": av.build_now(db, s, schedule_states(), now),
+            "groups": av.build_groups(db, task=task, status=status),
+            "watch_events": av.stream_events(db, Stream.EMAIL_WATCH), "errors": av.error_events(db), "tail": tail,
+            "origin_labels": ORIGIN_LABELS, "max_run_minutes": s.app_config.schedule.max_run_minutes,
+            "task": task, "status": status}
+
+
 @bp.route("/logs")
 @login_required
 def logs():
     task = request.args.get("task") or None
     status = request.args.get("status") or None
     with session_scope(_factory()) as db:
-        stmt = select(ExecutionLog).order_by(ExecutionLog.started_at.desc()).limit(200)
-        if task:
-            stmt = stmt.where(ExecutionLog.task_name == task)
-        if status:
-            stmt = stmt.where(ExecutionLog.status == status)
-        runs = db.scalars(stmt).all()
         task_names = db.scalars(select(ExecutionLog.task_name).distinct().order_by(ExecutionLog.task_name)).all()
         commands = db.scalars(select(InboundMessage).order_by(InboundMessage.id.desc()).limit(30)).all()
-        log_file = _settings().log_dir / "app.log"
-        tail = []
-        if log_file.is_file():
-            with open(log_file, encoding="utf-8", errors="replace") as f:
-                tail = list(deque(f, maxlen=150))  # already redacted when written
-        return render_template("dashboard/logs.html", runs=runs, task_names=task_names, task=task, status=status,
-                               commands=commands, tail=tail)
+        return render_template("dashboard/logs.html", task_names=task_names, commands=commands,
+                               **_live_context(db, task, status))
+
+
+@bp.route("/logs/live")
+@login_required
+def logs_live():
+    """The live part of the Logs page only; the page swaps it in every 5 seconds."""
+    with session_scope(_factory()) as db:
+        return render_template("dashboard/_logs_live.html",
+                               **_live_context(db, request.args.get("task") or None, request.args.get("status") or None))
 
 
 @bp.route("/logs/<int:run_id>")

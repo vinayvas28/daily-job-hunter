@@ -288,7 +288,8 @@ and the 15-minute run stays as a safety net. Try one check with `python -m app.c
 Switch it off with `schedule.instant_replies: false`, then run `--install` again.
 
 ```powershell
-.venv\Scripts\python -m app.cli schedule-tasks --install      # create/update the tasks (run it yourself once)
+.venv\Scripts\python -m app.cli schedule-tasks --install      # create/update the tasks (run it yourself once,
+                                                               #  and again after updating the app)
 .venv\Scripts\python -m app.cli schedule-tasks                # status: next run, last run, last result
 .venv\Scripts\python -m app.cli schedule-tasks --run monitor  # start one now through Task Scheduler
 .venv\Scripts\python -m app.cli schedule-tasks --uninstall    # remove them

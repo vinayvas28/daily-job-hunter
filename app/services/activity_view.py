@@ -104,6 +104,11 @@ class RunGroup:
     status: str
     steps: list[str] = field(default_factory=list)
     events: list[ActivityEvent] = field(default_factory=list)
+    summary: str | None = None   # the latest step's own result message
+
+    @property
+    def took(self) -> timedelta | None:
+        return self.finished_at - self.started_at if self.finished_at else None
 
 
 def _label(row: ExecutionLog) -> str:
@@ -201,7 +206,8 @@ def build_groups(session: Session, *, limit_groups: int = 30, task: str | None =
                                started_at=_aware(members[0].started_at),
                                finished_at=None if group_status == ExecutionStatus.RUNNING or None in finished
                                else max(finished),
-                               status=group_status, steps=[m.task_name for m in members]))
+                               status=group_status, steps=[m.task_name for m in members],
+                               summary=next((m.message for m in reversed(members) if m.message), None)))
         if len(groups) >= limit_groups:
             break
     ids = {m.id: g for g in groups for m in by_key[g.key]}

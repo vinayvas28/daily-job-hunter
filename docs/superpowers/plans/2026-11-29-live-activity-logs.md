@@ -36,7 +36,7 @@ pytest.
 - Origins are `scheduler` | `dashboard` | `email-watcher` | `terminal`. An email-watcher run is a `run-replies`
   that starts within **120 s** of the watcher's `last_trigger_at`.
 - I can't install Task Scheduler tasks (the permission classifier blocks it). The user runs
-  `schedule-tasks install` once after Task 4.
+  `schedule-tasks --install` once after Task 4.
 - Before committing, grep the staged diff for personal data (emails, phone numbers, answers).
 
 **Deviation from the spec (implementation detail):** the live endpoint is `GET /logs/live` and returns **rendered
@@ -269,7 +269,7 @@ duplicating the rendering in JS. Behaviour is the same as the spec. `execution_l
 - Modify: `app/templates/dashboard/logs.html` (page head, static tab nav, `{% include "dashboard/_logs_live.html" %}` inside `<div id="logs-live" data-src="{{ url_for('dashboard.logs_live', **request.args) }}">`, the Email commands table kept below, and an inline `<script>`)
 - Modify: `app/static/css/app.css` (styles for the Now panel, run blocks and the stale warning, using the existing tokens)
 - Modify: `app/template_filters.py` (a `relative` filter: "8 s ago" / "in 4 m" / "in 21 h 12 m")
-- Modify: `docs/PROJECT_PROGRESS.md` (a new section "Live activity logs (2026-11-29)"), `information.txt` and `README.md` (the Logs page description, plus the one-time `schedule-tasks install` note)
+- Modify: `docs/PROJECT_PROGRESS.md` (a new section "Live activity logs (2026-11-29)"), `information.txt` and `README.md` (the Logs page description, plus the one-time `schedule-tasks --install` note)
 - Test: `tests/test_dashboard_phase8.py` (the existing logs tests must still pass), plus new tests in `tests/test_activity_view.py` or a new `tests/test_logs_page.py`
 
 **Interfaces:**
@@ -281,7 +281,7 @@ duplicating the rendering in JS. Behaviour is the same as the spec. `execution_l
     - the root element `#logs-live`
     - each run block is `<details data-group="{{ g.key }}">`, with the newest one `open` on the first render
     - the tab panes have ids `tab-activity`, `tab-watch`, `tab-errors`, `tab-raw`
-    - a reinstall banner shows when any `ScheduledRun.needs_reinstall` is true: "Run `python -m app.cli schedule-tasks install` once so runs show who started them."
+    - a reinstall banner shows when any `ScheduledRun.needs_reinstall` is true: "Run `python -m app.cli schedule-tasks --install` once so runs show who started them."
     - the watcher stale warning reads "Email watcher hasn't checked in {n} min"
     - the not-installed text reads "Task Scheduler tasks aren't installed. Nothing will run on its own."
   - JS (inline, ~40 lines):
@@ -308,6 +308,6 @@ duplicating the rendering in JS. Behaviour is the same as the spec. `execution_l
   - phone width doesn't scroll sideways
 - [ ] **Step 6: Commit** (after grepping the staged diff for personal data): `"Live Logs page: Now panel, grouped activity, email checks, errors"`.
 
-**After Task 7 (the user does this, because I can't):** run `.venv\Scripts\python -m app.cli schedule-tasks install`
+**After Task 7 (the user does this, because I can't):** run `.venv\Scripts\python -m app.cli schedule-tasks --install`
 once, so the scheduled runs pass `--origin scheduler` and the watcher restarts with the heartbeat code. Until
 then the page shows the reinstall banner, and the watcher keeps running the old code until it restarts.

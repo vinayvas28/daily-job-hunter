@@ -1,16 +1,20 @@
 {% extends "base.html" %}
-{% from "_ui.html" import status_chip %}
 {% block title %}Logs · {{ app_name }}{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Logs and history</h1>
-    <p class="lede">Every run, whether started by the schedule, this dashboard or a terminal, and every emailed command.</p>
+    <h1>Logs</h1>
+    <p class="lede">What the project is doing right now, what runs next, and everything every run did, whether the schedule, this dashboard, the email watcher or a terminal started it.</p>
   </div>
 </div>
 
-<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
-  <h2 class="section-title mb-0">Task runs <small>latest 200</small></h2>
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <nav class="segmented" role="tablist" aria-label="Log views">
+    <a href="#tab-activity" data-tab="tab-activity" role="tab" class="active">Activity</a>
+    <a href="#tab-watch" data-tab="tab-watch" role="tab">Email checks</a>
+    <a href="#tab-errors" data-tab="tab-errors" role="tab">Errors</a>
+    <a href="#tab-raw" data-tab="tab-raw" role="tab">Raw log</a>
+  </nav>
   <form method="get" class="d-flex flex-wrap gap-2">
     <select class="form-select form-select-sm w-auto" name="task" aria-label="Task">
       <option value="">All tasks</option>
@@ -20,29 +24,20 @@
       <option value="">Any status</option>
       {% for s in ['SUCCESS', 'FAILED', 'RUNNING'] %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ s|lower|capitalize }}</option>{% endfor %}
     </select>
-    <button class="btn btn-sm btn-outline-secondary" type="submit">Filter</button>
+    <button class="btn btn-sm btn-outline-secondary" type="submit">Filter runs</button>
   </form>
 </div>
-<div class="table-card mb-4"><div class="table-responsive">
-  <table class="table table-hover small align-middle">
-    <thead><tr><th>#</th><th>Task</th><th>Status</th><th>Started (IST)</th><th>Took</th><th>Message</th></tr></thead>
-    {% for r in runs %}
-    <tr>
-      <td class="tabular"><a href="{{ url_for('dashboard.log_detail', run_id=r.id) }}">{{ r.id }}</a></td>
-      <td class="text-nowrap"><code>{{ r.task_name }}</code></td>
-      <td>{{ status_chip(r.status) }}</td>
-      <td class="text-nowrap tabular">{{ r.started_at|localtime }}</td>
-      <td class="text-nowrap tabular">{% if r.finished_at %}{{ ((r.finished_at - r.started_at).total_seconds())|round|int }} s{% endif %}</td>
-      <td class="cell-wide">{{ (r.message or '')|truncate(160) }}</td>
-    </tr>
-    {% else %}<tr><td colspan="6" class="text-muted-ink">No runs.</td></tr>{% endfor %}
-  </table>
-</div></div>
 
-<h2 class="section-title">Email commands <small>latest 30; full audit: <code>show-commands</code></small></h2>
+<p id="logs-live-note" class="alert alert-warning small py-1 px-2 mb-2" hidden>Live updates paused, retrying…</p>
+<div id="logs-live" data-src="{{ url_for('dashboard.logs_live', **request.args) }}">
+  {% include "dashboard/_logs_live.html" %}
+</div>
+
+<h2 class="section-title mt-4">Email commands <small>latest 30; full audit: <code>show-commands</code></small></h2>
 <div class="table-card mb-4"><div class="table-responsive">
   <table class="table small align-middle">
     <thead><tr><th>Received</th><th>Status</th><th>Subject</th><th>Command → result</th></tr></thead>
+    {% from "_ui.html" import status_chip %}
     {% for m in commands %}
     <tr>
       <td class="text-nowrap tabular">{{ m.received_at|localtime }}</td>
@@ -53,7 +48,5 @@
     {% else %}<tr><td colspan="4" class="text-muted-ink">None yet.</td></tr>{% endfor %}
   </table>
 </div></div>
-
-<h2 class="section-title">Application log <small>last 150 lines of logs/app.log; emails, phone numbers and keys are redacted</small></h2>
-<pre class="console console-tall">{{ tail|join('') or 'Empty.' }}</pre>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/logs.js') }}"></script>{% endblock %}

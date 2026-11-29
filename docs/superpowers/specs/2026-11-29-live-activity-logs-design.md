@@ -91,7 +91,7 @@ The user picked approach 1.
   - `dashboard` = `DJH_RUN_ID` is set.
   - `scheduler` = the process was started with a new hidden CLI option `--origin scheduler`, which the task XML
     now passes (`-m app.cli --origin scheduler run-daily`). **The scheduled tasks must be reinstalled once**
-    with `schedule-tasks install`. The page says so if a scheduled run still arrives as `terminal`.
+    with `schedule-tasks --install`. The page says so if a scheduled run still arrives as `terminal`.
   - `email-watcher` = a `scheduler` run of `email-commands` that starts within 2 minutes of the watcher
     recording a trigger (see the watcher status row below). Otherwise it stays `scheduler`.
   - `terminal` = everything else.
@@ -203,7 +203,7 @@ NOW                                            refreshes every 5 s
 - The Errors tab merges run and watcher warnings and failures.
 - The watcher warning shows once the last check is older than 3 × the poll interval.
 - Run origin is detected with a hidden `--origin scheduler` CLI option. This needs a one-time
-  `schedule-tasks install`.
+  `schedule-tasks --install`.
 - The Now panel lives on the Logs page only. The Overview page isn't changed.
 
 ## Left to the builder

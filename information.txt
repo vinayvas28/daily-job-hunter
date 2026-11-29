@@ -830,7 +830,19 @@ routes/dashboard.py
     - overview: counts, recent runs, schedule state;
     - profile + editable job preferences;
     - configuration: what is set or missing, never showing secret values;
-    - logs and history.
+    - Logs: a live page that refreshes itself every 5 seconds (static/js/logs.js swaps in /logs/live).
+      "Now" shows whether a run is going (which step, latest event, a "stuck?" warning past the
+      scheduler's time limit) or "Idle, waiting for Task Scheduler" with each task's next run time,
+      the email watcher's heartbeat (last check, checks today, a warning when it goes quiet) and the
+      daily digest (sent today at ..., next due ...). Tabs: Activity (runs grouped, with who started
+      them), Email checks (watcher events only), Errors, Raw log (logs/app.log).
+models/activity.py + services/activity_view.py
+    activity_events holds short plain-language events: every step's start/finish/failure (written by
+    record_execution), progress notes (note(...): "Analysing job 2 of 5", "Preparing application ..."),
+    and every email sent or failed (an after-flush hook on EmailMessage, like the job_events audit).
+    watcher_status is one row the email watcher updates on every check (the heartbeat). Quiet checks
+    write no events. Each run records who started it (--origin scheduler is passed by the scheduled
+    tasks; DJH_RUN_ID means the dashboard). Events older than 30 days are deleted by the monitor task.
 routes/jobs.py
     The job list and job detail pages, with the score, evidence and AI text.
 routes/applications.py
