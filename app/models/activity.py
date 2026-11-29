@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Iterator
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, delete
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, delete, event
 from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
 
 from app.db import Base, session_scope, utcnow
@@ -162,3 +162,37 @@ def prune(factory: sessionmaker[Session], days: int = 30, now: datetime | None =
     cutoff = (now or utcnow()) - timedelta(days=days)
     with session_scope(factory) as s:
         return s.execute(delete(ActivityEvent).where(ActivityEvent.at < cutoff)).rowcount or 0
+
+
+# ------------------------------------------------------------------ every email sent or failed
+def _email_events(session: Session, _flush_context) -> None:
+    """Why a flush hook? Emails are sent from six places (digest, command replies, reviews, results,
+    notifications, test). The hook sees all of them, the same way ``events.py`` sees every status change."""
+    from sqlalchemy import inspect, insert
+
+    from app.models.email import EmailMessage, EmailStatus
+
+    rows = []
+    for obj in list(session.new) + list(session.dirty):
+        if not isinstance(obj, EmailMessage) or obj.status not in (EmailStatus.SENT, EmailStatus.FAILED):
+            continue
+        if obj not in session.new:
+            history = inspect(obj).attrs.status.history
+            if not history.added or (history.deleted and history.deleted[0] == obj.status):
+                continue
+        step = _current_step.get()
+        sent = obj.status == EmailStatus.SENT
+        message = f"✉ Sent: {obj.subject}" if sent else f"✉ Failed to send: {obj.subject} ({obj.error or 'no reason'})"
+        rows.append({"at": utcnow(), "execution_log_id": step.log_id if step else None,
+                     "group_id": step.group_id if step else None, "stream": Stream.ACTIVITY,
+                     "level": Level.SUCCESS if sent else Level.ERROR, "kind": "email_sent" if sent else "email_failed",
+                     "message": clean(message), "details": {"email_kind": obj.kind, "email_id": obj.id}})
+    if rows:
+        try:
+            with session.connection().begin_nested():  # a failure here must not undo the email's own row
+                session.connection().execute(insert(ActivityEvent.__table__), rows)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not record email activity (%s: %s)", type(exc).__name__, exc)
+
+
+event.listen(Session, "after_flush", _email_events)

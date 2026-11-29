@@ -95,3 +95,42 @@ def test_prune_deletes_only_older_than_30_days(session_factory):
         s.add(ActivityEvent(at=now - timedelta(days=29), stream="activity", level="info", kind="k", message="new"))
     assert prune(session_factory, days=30, now=now) == 1
     assert [e.message for e in _events(session_factory)] == ["new"]
+
+
+# ------------------------------------------------------------------ emails become events
+from app.models import EmailMessage  # noqa: E402
+
+
+def _email(**kw):
+    return EmailMessage(**{"kind": "DAILY_DIGEST", "to_address": "me@example.com", "subject": "Your 3 jobs", **kw})
+
+
+def test_sent_email_creates_event(session_factory):
+    with session_scope(session_factory) as s:
+        s.add(_email(status="SENT"))
+    [ev] = _events(session_factory)
+    assert ev.kind == "email_sent" and ev.level == "success"
+    assert "Your 3 jobs" in ev.message and "me@example.com" not in ev.message
+    assert ev.details["email_kind"] == "DAILY_DIGEST"
+
+
+def test_pending_then_failed_creates_one_failed_event(session_factory):
+    with session_scope(session_factory) as s:
+        row = _email(status="PENDING")
+        s.add(row)
+        s.flush()
+        row_id = row.id
+    assert _events(session_factory) == []
+    with session_scope(session_factory) as s:
+        row = s.get(EmailMessage, row_id)
+        row.status, row.error = "FAILED", "quota"
+    [ev] = _events(session_factory)
+    assert ev.kind == "email_failed" and ev.level == "error" and "quota" in ev.message
+
+
+def test_email_inside_step_is_grouped(session_factory):
+    with record_execution(session_factory, "send_daily_digest") as run:
+        with session_scope(session_factory) as s:
+            s.add(_email(status="SENT"))
+    ev = next(e for e in _events(session_factory) if e.kind == "email_sent")
+    assert ev.execution_log_id == run.id and ev.group_id == "t"
