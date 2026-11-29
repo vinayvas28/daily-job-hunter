@@ -1,5 +1,6 @@
 """ORM models. Importing this package registers every table on ``Base.metadata``
 (Alembic relies on that for autogenerate)."""
+from app.models.activity import ActivityEvent, Level, Stream, WatcherStatus
 from app.models.analysis import AnalysisEvidence, AnalysisStatus, JobAnalysis, LlmStatus
 from app.models.application import Application, ApplicationStatus
 from app.models.commands import (
@@ -26,6 +27,10 @@ from app.models.profile import (
 )
 
 __all__ = [
+    "ActivityEvent",
+    "Level",
+    "Stream",
+    "WatcherStatus",
     "AnalysisEvidence",
     "Application",
     "ApplicationStatus",

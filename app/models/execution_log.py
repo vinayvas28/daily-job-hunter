@@ -32,6 +32,9 @@ class ExecutionLog(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     message: Mapped[str | None] = mapped_column(Text)
     details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    group_id: Mapped[str | None] = mapped_column(String(40), index=True)  # the steps of one top-level command
+    origin: Mapped[str | None] = mapped_column(String(20))   # scheduler | dashboard | email-watcher | terminal
+    command: Mapped[str | None] = mapped_column(String(60))  # the top-level CLI command, e.g. run-daily
 
 
 class TaskRun:
