@@ -57,19 +57,26 @@ def record_execution(factory: sessionmaker[Session], task_name: str) -> Iterator
     with session_scope(factory) as session:
         import os
 
+        from app.models.activity import current_run_context
+
+        ctx = current_run_context()
         run_id = os.environ.get("DJH_RUN_ID")  # set when started from the dashboard
         entry = ExecutionLog(task_name=task_name, status=ExecutionStatus.RUNNING,
-                             details={"run_id": run_id} if run_id else {})
+                             details={"run_id": run_id} if run_id else {},
+                             group_id=ctx.group_id, origin=ctx.origin, command=ctx.command)
         session.add(entry)
         session.flush()
         entry_id = entry.id
 
+    from app.models.activity import Level, step_event, step_scope
     from app.models.events import audit_actor
 
     run = TaskRun()
     run.id = entry_id
+    group_id = ctx.group_id
+    step_event(factory, entry_id, group_id, kind="step_started", level=Level.INFO, message="Started")
     try:
-        with audit_actor(task_name):  # status changes made by this task are logged as done by it
+        with audit_actor(task_name), step_scope(factory, entry_id, group_id):  # changes made here are this task's
             yield run
     except BaseException as exc:
         with session_scope(factory) as session:
@@ -78,6 +85,8 @@ def record_execution(factory: sessionmaker[Session], task_name: str) -> Iterator
             entry.finished_at = utcnow()
             entry.message = redact(f"{type(exc).__name__}: {exc}")[:2000]
             entry.details = {**run.details, "traceback": redact(traceback.format_exc())[-8000:]}
+            failure = entry.message
+        step_event(factory, entry_id, group_id, kind="step_failed", level=Level.ERROR, message=failure)
         logger.exception("Task %s failed", task_name)
         raise
     else:
@@ -87,4 +96,6 @@ def record_execution(factory: sessionmaker[Session], task_name: str) -> Iterator
             entry.finished_at = utcnow()
             entry.message = run.message
             entry.details = run.details
+        step_event(factory, entry_id, group_id, kind="step_finished", level=Level.SUCCESS,
+                   message=run.message or "Finished")
         logger.info("Task %s succeeded", task_name)

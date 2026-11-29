@@ -6,13 +6,23 @@ reply. Each event is tied to the run (``execution_logs`` row) that produced it, 
 """
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any
+import logging
+import os
+import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Iterator
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, delete
+from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
 
-from app.db import Base, utcnow
+from app.db import Base, session_scope, utcnow
+from app.logging_setup import redact
+
+logger = logging.getLogger(__name__)
+MAX_MESSAGE = 500
 
 
 class Stream:
@@ -55,3 +65,100 @@ class WatcherStatus(Base):
     last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_trigger_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pid: Mapped[int | None] = mapped_column(Integer)
+
+
+# ------------------------------------------------------------------ run context
+@dataclass
+class RunContext:
+    """Who started this process's run and which top-level command it is. One per process."""
+    group_id: str
+    origin: str          # scheduler | dashboard | email-watcher | terminal
+    command: str | None  # e.g. run-daily
+
+
+_run_context: RunContext | None = None
+
+
+def set_run_context(ctx: RunContext) -> None:
+    global _run_context
+    _run_context = ctx
+
+
+def current_run_context() -> RunContext:
+    """The process's run context; made on first use if the CLI didn't set one (tests, scripts)."""
+    global _run_context
+    if _run_context is None:
+        run_id = os.environ.get("DJH_RUN_ID")
+        _run_context = RunContext(run_id or uuid.uuid4().hex, "dashboard" if run_id else "terminal", None)
+    return _run_context
+
+
+@dataclass(frozen=True)
+class _Step:
+    factory: sessionmaker[Session]
+    log_id: int
+    group_id: str | None
+
+
+_current_step: ContextVar[_Step | None] = ContextVar("activity_step", default=None)
+
+
+@contextmanager
+def step_scope(factory: sessionmaker[Session], log_id: int, group_id: str | None) -> Iterator[None]:
+    """Set by ``record_execution``: events noted inside belong to this step."""
+    token = _current_step.set(_Step(factory, log_id, group_id))
+    try:
+        yield
+    finally:
+        _current_step.reset(token)
+
+
+def current_step() -> tuple[int, str | None] | None:
+    step = _current_step.get()
+    return (step.log_id, step.group_id) if step else None
+
+
+# ------------------------------------------------------------------ writing events
+def clean(message: str) -> str:
+    return redact(message)[:MAX_MESSAGE]
+
+
+def _insert(factory: sessionmaker[Session], **row: Any) -> None:
+    with session_scope(factory) as s:
+        s.add(ActivityEvent(**row))
+
+
+def _safe_insert(factory: sessionmaker[Session], **row: Any) -> None:
+    """Recording must never break the work it describes."""
+    try:
+        _insert(factory, **{**row, "message": clean(row["message"]), "details": row.get("details") or {}})
+    except Exception as exc:  # noqa: BLE001 - a locked database must not fail the task
+        logger.warning("Could not record activity event %s (%s: %s)", row.get("kind"), type(exc).__name__, exc)
+
+
+def note(message: str, *, kind: str, level: str = Level.INFO, details: dict | None = None) -> None:
+    """Record a plain-language event for the running step. Does nothing outside a step; never raises."""
+    step = _current_step.get()
+    if step is None:
+        return
+    _safe_insert(step.factory, execution_log_id=step.log_id, group_id=step.group_id, stream=Stream.ACTIVITY,
+                 level=level, kind=kind, message=message, details=details)
+
+
+def step_event(factory: sessionmaker[Session], log_id: int, group_id: str | None, *, kind: str, level: str,
+               message: str) -> None:
+    _safe_insert(factory, execution_log_id=log_id, group_id=group_id, stream=Stream.ACTIVITY, level=level,
+                 kind=kind, message=message)
+
+
+def watch_event(factory: sessionmaker[Session], message: str, *, kind: str, level: str = Level.INFO) -> None:
+    """An event of the always-on email watcher (not part of any run). Never raises."""
+    _safe_insert(factory, execution_log_id=None, group_id=None, stream=Stream.EMAIL_WATCH, level=level,
+                 kind=kind, message=message)
+
+
+def prune(factory: sessionmaker[Session], days: int = 30, now: datetime | None = None) -> int:
+    """Delete events older than ``days``; returns how many."""
+    cutoff = (now or utcnow()) - timedelta(days=days)
+    with session_scope(factory) as s:
+        return s.execute(delete(ActivityEvent).where(ActivityEvent.at < cutoff)).rowcount or 0
