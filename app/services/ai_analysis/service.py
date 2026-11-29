@@ -204,8 +204,11 @@ class AnalysisService:
                 report.skipped_over_limit = max(0, len(jobs) - cap)
                 jobs = jobs[:cap]
             work = [_snapshot(j) for j in jobs]  # no DB transaction stays open during model calls
+        if self.analyzer is None and work:  # Python only: seconds in total, so one line instead of one per job
+            note(f"Scoring {len(work)} jobs (verified scores, no AI text)", kind="analysing")
         for i, snap in enumerate(work, 1):
-            note(f"Analysing job {i} of {len(work)}: {snap.public_id}", kind="analysing")
+            if self.analyzer is not None:   # minutes per job: worth showing which one it's on
+                note(f"Analysing job {i} of {len(work)}: {snap.public_id}", kind="analysing")
             self._analyse_one(snap, candidate, report)
         return report
 

@@ -260,13 +260,29 @@ def test_cli_rejects_bad_job_id(settings, session_factory, candidate_setup):
     assert result.exit_code == 1 and "not a job ID" in result.output
 
 
-def test_analysis_run_notes_progress(session_factory, candidate_setup, settings):
-    from app.models import ActivityEvent, record_execution
+def _notes(factory):
+    from app.models import ActivityEvent
 
-    _add_jobs(session_factory, 2)
+    with session_scope(factory) as s:
+        return [e.message for e in s.scalars(select(ActivityEvent).where(ActivityEvent.kind == "analysing")
+                                             .order_by(ActivityEvent.id))]
+
+
+def test_python_only_run_notes_one_line_not_one_per_job(session_factory, candidate_setup, settings):
+    from app.models import record_execution
+
+    _add_jobs(session_factory, 3)
     with record_execution(session_factory, "analyse_jobs"):
         AnalysisService(session_factory, None, CFG).run(_ctx(session_factory, settings))
-    with session_scope(session_factory) as s:
-        msgs = [e.message for e in s.scalars(select(ActivityEvent).where(ActivityEvent.kind == "analysing")
-                                             .order_by(ActivityEvent.id))]
+    assert _notes(session_factory) == ["Scoring 3 jobs (verified scores, no AI text)"]
+
+
+def test_model_run_notes_each_job(session_factory, candidate_setup, settings):
+    from app.models import record_execution
+
+    _add_jobs(session_factory, 2)
+    service, _fake = _service(session_factory)
+    with record_execution(session_factory, "analyse_jobs"):
+        service.run(_ctx(session_factory, settings))
+    msgs = _notes(session_factory)
     assert len(msgs) == 2 and "1 of 2" in msgs[0] and "2 of 2" in msgs[1]

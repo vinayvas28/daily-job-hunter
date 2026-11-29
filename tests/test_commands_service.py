@@ -215,3 +215,22 @@ def test_real_gmail_query_string():
     svc = Svc()
     assert GmailInbox(svc).list_candidates(AUTH, 7, 25) == ["a"]
     assert svc.kw["q"] == f"from:{AUTH} to:me newer_than:7d" and svc.kw["includeSpamTrash"] is False
+
+
+def test_command_notes_are_recorded_without_waiting_on_the_lock(session_factory, setup):
+    """The note must not be written while this message's own transaction holds the write lock: on SQLite that
+    waited 5 s (busy_timeout) per command and then lost the event."""
+    import time
+
+    from sqlalchemy import select as _select
+
+    from app.models import ActivityEvent, record_execution
+
+    started = time.monotonic()
+    with record_execution(session_factory, "process_replies"):
+        run(session_factory, setup, FakeInbox(msg("m1", "APPLY JOB-001")))
+    took = time.monotonic() - started
+    with session_scope(session_factory) as s:
+        notes = [e.message for e in s.scalars(_select(ActivityEvent).where(ActivityEvent.kind == "command"))]
+    assert notes == ["Emailed command: APPLY JOB-001 → accepted"]
+    assert took < 3

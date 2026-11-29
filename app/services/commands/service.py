@@ -146,9 +146,6 @@ class ReplyProcessor:
             accepted_apply = any(r.command == Action.APPLY and r.outcome == CommandOutcome.ACCEPTED for r in results)
             missing_profile = executor.missing_profile_info() if accepted_apply else []
             summary.update(results=[(r.command, r.job_number, r.outcome) for r in results])
-            if not dry_run:
-                for r in results:
-                    note(f"Emailed command: {r.raw} → {r.outcome.replace('_', ' ').lower()}", kind="command")
             if dry_run:
                 session.rollback()
                 summary.update(status="DRY_RUN")
@@ -167,6 +164,8 @@ class ReplyProcessor:
             raise
         finally:
             session.close()
+        for r in results:  # only after the commit: a second connection can't write while this one holds the lock
+            note(f"Emailed command: {r.raw} → {r.outcome.replace('_', ' ').lower()}", kind="command")
 
         report.applications_queued += sum(1 for r in results if r.command == Action.APPLY
                                           and r.outcome == CommandOutcome.ACCEPTED)
